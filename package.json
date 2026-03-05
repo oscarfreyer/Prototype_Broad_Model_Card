@@ -1,0 +1,24 @@
+{
+  "name": "atlas-mvp-js",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "optimize-layout": "node scripts/optimize-layout.mjs",
+    "build-data-tables": "node scripts/build-data-tables.mjs",
+    "generate-prevalence-by-code": "node scripts/generate-prevalence-by-code.mjs",
+    "validate-data-config": "node scripts/validate-data-config.mjs"
+  },
+  "dependencies": {
+    "jspdf": "^4.2.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11"
+  }
+}
