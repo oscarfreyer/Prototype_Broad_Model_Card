@@ -1,6 +1,12 @@
 import { LAYOUT_TUNING } from './layoutTuning.js';
 
 const TARGET_LAYOUT_ASPECT = LAYOUT_TUNING.targetLayoutAspect;
+const MODELCARD_STAGE_SIZE = 1000;
+const MODELCARD_CENTER = MODELCARD_STAGE_SIZE / 2;
+const MODELCARD_INNER_RADIUS = 108;
+const MODELCARD_OUTER_RADIUS = 390;
+const MODELCARD_BUBBLE_MIN_SCALE = 0.62;
+const MODELCARD_BUBBLE_MAX_SCALE = 0.98;
 
 function conceptOrder(concept) {
   if (!concept) {
@@ -205,6 +211,13 @@ function sortCellsByCenter(cells) {
 function normalizeAngle(radians) {
   const tau = Math.PI * 2;
   return ((radians % tau) + tau) % tau;
+}
+
+function polarPoint(radius, angle, centerX = MODELCARD_CENTER, centerY = MODELCARD_CENTER) {
+  return {
+    x: centerX + Math.sin(angle) * radius,
+    y: centerY - Math.cos(angle) * radius
+  };
 }
 
 function angleFromTopClockwise(cell, centerX, centerY) {
@@ -526,6 +539,231 @@ export function redistributePlacementsByCenter(placements, itemComparator) {
   });
 
   return remapped;
+}
+
+function finitePrevalence(concept, conceptPrevalenceById, fallback = 0.35) {
+  const mapped = conceptPrevalenceById?.[concept?.concept_id];
+  if (Number.isFinite(mapped)) {
+    return Math.max(0, Math.min(1, mapped));
+  }
+  if (Number.isFinite(concept?.prevalence_score)) {
+    return Math.max(0, Math.min(1, concept.prevalence_score));
+  }
+  return fallback;
+}
+
+function chapterIconKey(chapterConcept) {
+  const chapterNo = String(chapterConcept?.chapter_no || '').padStart(2, '0');
+  const iconByChapterNo = {
+    '01': 'microbe',
+    '02': 'target',
+    '03': 'drop',
+    '04': 'shield',
+    '05': 'metabolic',
+    '06': 'brain',
+    '07': 'moon',
+    '08': 'network',
+    '09': 'eye',
+    '10': 'ear',
+    '11': 'heart',
+    '12': 'lungs',
+    '13': 'digestive',
+    '14': 'skin',
+    '15': 'bone',
+    '16': 'kidney',
+    '17': 'link',
+    '18': 'pregnancy',
+    '19': 'perinatal',
+    '20': 'anomaly',
+    '22': 'injury'
+  };
+  return iconByChapterNo[chapterNo] || 'chapter';
+}
+
+function chapterShortLabel(chapterConcept) {
+  const chapterNo = String(chapterConcept?.chapter_no || '').padStart(2, '0');
+  const labelByChapterNo = {
+    '01': 'Infectious',
+    '02': 'Neoplasms',
+    '03': 'Blood',
+    '04': 'Immune',
+    '05': 'Metabolic',
+    '06': 'Mental',
+    '07': 'Sleep',
+    '08': 'Nervous',
+    '09': 'Vision',
+    '10': 'Ear',
+    '11': 'Circulatory',
+    '12': 'Respiratory',
+    '13': 'Digestive',
+    '14': 'Skin',
+    '15': 'Musculoskeletal',
+    '16': 'Genitourinary',
+    '17': 'Sexual Health',
+    '18': 'Pregnancy',
+    '19': 'Perinatal',
+    '20': 'Anomalies',
+    '22': 'Injuries'
+  };
+  return labelByChapterNo[chapterNo] || buildHeadingLabel(chapterConcept?.pt, { stripLeadingChapterNumber: true });
+}
+
+function distributeSeatsAcrossRings(itemCount, radii) {
+  if (!itemCount || !radii.length) {
+    return [];
+  }
+
+  const activeRadii = radii.slice(0, Math.min(radii.length, itemCount));
+  const weightSum = activeRadii.reduce((sum, radius) => sum + radius, 0);
+  const counts = activeRadii.map((radius) => Math.max(1, Math.round((itemCount * radius) / weightSum)));
+  let total = counts.reduce((sum, count) => sum + count, 0);
+
+  while (total > itemCount) {
+    let bestIndex = counts.length - 1;
+    for (let i = counts.length - 1; i >= 0; i -= 1) {
+      if (counts[i] > 1) {
+        bestIndex = i;
+        break;
+      }
+    }
+    counts[bestIndex] -= 1;
+    total -= 1;
+  }
+
+  while (total < itemCount) {
+    counts[counts.length - 1] += 1;
+    total += 1;
+  }
+
+  return counts;
+}
+
+function sectorBubbleSeats(startAngle, endAngle, itemCount) {
+  if (itemCount <= 0) {
+    return [];
+  }
+
+  const anglePadding = Math.min(0.05, Math.max(0.018, (endAngle - startAngle) * 0.16));
+  const usableStart = startAngle + anglePadding;
+  const usableEnd = endAngle - anglePadding;
+  const minRadius = MODELCARD_INNER_RADIUS + 30;
+  const maxRadius = MODELCARD_OUTER_RADIUS - 30;
+  const ringCount = Math.max(2, Math.ceil(Math.sqrt(itemCount * 1.22)));
+  const ringPitch = (maxRadius - minRadius) / ringCount;
+  const radii = Array.from({ length: ringCount }, (_, ringIndex) => minRadius + ringPitch * (ringIndex + 0.5));
+  const ringCounts = distributeSeatsAcrossRings(itemCount, radii);
+  const seats = [];
+
+  ringCounts.forEach((pointCount, ringIndex) => {
+    const radius = radii[ringIndex];
+    const radialMax = Math.max(4, ringPitch / 2 - 2);
+    const angularMax = Math.max(4, ((usableEnd - usableStart) * radius) / Math.max(1, pointCount) / 2 - 2);
+    const maxNodeRadius = Math.max(4, Math.min(radialMax, angularMax, 18));
+    for (let pointIndex = 0; pointIndex < pointCount; pointIndex += 1) {
+      const pointT = pointCount === 1 ? 0.5 : (pointIndex + 0.5) / pointCount;
+      const angle = usableStart + (usableEnd - usableStart) * pointT;
+      seats.push({
+        ...polarPoint(radius, angle),
+        radius,
+        angle,
+        maxNodeRadius
+      });
+    }
+  });
+
+  return seats.sort((a, b) => {
+    if (a.radius !== b.radius) {
+      return a.radius - b.radius;
+    }
+    return a.angle - b.angle;
+  });
+}
+
+function buildModelcardAtlasModel(chapterConcepts, blocksByChapterId, conditionsByBlockId, conceptPrevalenceById) {
+  const chapterCount = Math.max(1, chapterConcepts.length);
+  const tau = Math.PI * 2;
+  const sectorAngle = tau / chapterCount;
+  const regions = [];
+  const tiles = [];
+  const blockDiseaseCounts = new Map();
+  let maxDiseaseCount = 1;
+
+  Object.keys(blocksByChapterId).forEach((chapterId) => {
+    (blocksByChapterId[chapterId] || []).forEach((blockConcept) => {
+      const count = (conditionsByBlockId?.[blockConcept.concept_id] || []).length || 1;
+      blockDiseaseCounts.set(blockConcept.concept_id, count);
+      maxDiseaseCount = Math.max(maxDiseaseCount, count);
+    });
+  });
+
+  chapterConcepts.forEach((chapterConcept, chapterIndex) => {
+    const startAngle = chapterIndex * sectorAngle;
+    const endAngle = startAngle + sectorAngle;
+    const midAngle = startAngle + sectorAngle / 2;
+    const blocks = [...(blocksByChapterId[chapterConcept.concept_id] || [])].sort((a, b) =>
+      blockDiseaseCounts.get(b.concept_id) - blockDiseaseCounts.get(a.concept_id) || sortConcepts(a, b)
+    );
+    const markerPoint = polarPoint(MODELCARD_OUTER_RADIUS + 20, midAngle);
+
+    regions.push({
+      id: `REGION-${chapterConcept.concept_id}`,
+      concept_id: chapterConcept.concept_id,
+      label: buildHeadingLabel(chapterConcept.pt, { stripLeadingChapterNumber: true }),
+      short_label: chapterShortLabel(chapterConcept),
+      label_full: chapterConcept.pt,
+      chapter_no: String(chapterConcept.chapter_no || '').padStart(2, '0'),
+      icon: chapterIconKey(chapterConcept),
+      startAngle,
+      endAngle,
+      innerRadius: MODELCARD_INNER_RADIUS,
+      outerRadius: MODELCARD_OUTER_RADIUS,
+      markerX: markerPoint.x,
+      markerY: markerPoint.y,
+      textRadius: MODELCARD_OUTER_RADIUS + 70
+    });
+
+    const seats = sectorBubbleSeats(startAngle, endAngle, blocks.length);
+    blocks.forEach((blockConcept, blockIndex) => {
+      const seat = seats[blockIndex] || polarPoint(MODELCARD_INNER_RADIUS + 85 + (blockIndex % 4) * 28, midAngle);
+      const prevalence = finitePrevalence(blockConcept, conceptPrevalenceById);
+      const diseaseCount = blockDiseaseCounts.get(blockConcept.concept_id) || 1;
+      const diseaseScale = Math.sqrt(diseaseCount) / Math.sqrt(maxDiseaseCount);
+      const maxNodeRadius = Number.isFinite(seat.maxNodeRadius) ? seat.maxNodeRadius : 10;
+      const bubbleRadius = maxNodeRadius * (MODELCARD_BUBBLE_MIN_SCALE + diseaseScale * (MODELCARD_BUBBLE_MAX_SCALE - MODELCARD_BUBBLE_MIN_SCALE));
+      tiles.push({
+        level: 0,
+        x: seat.x,
+        y: seat.y,
+        r: Math.max(4, bubbleRadius),
+        concept_id: blockConcept.concept_id,
+        chapter: chapterConcept.chapter ?? chapterConcept.specialty,
+        specialty: chapterConcept.specialty,
+        isEmpty: false,
+        placeholder: false,
+        id: `LV1-${blockConcept.concept_id}`,
+        zoom_chapter_id: chapterConcept.concept_id,
+        frame_group_id: chapterConcept.concept_id,
+        frame_kind: 'chapter',
+        group_label: buildHeadingLabel(chapterConcept.pt, { stripLeadingChapterNumber: true }),
+        cell_label: '',
+        cell_label_full: '',
+        prevalence,
+        disease_count: diseaseCount
+      });
+    });
+  });
+
+  return {
+    kind: 'radial-atlas',
+    tiles,
+    nodes: tiles,
+    regions,
+    width: MODELCARD_STAGE_SIZE,
+    height: MODELCARD_STAGE_SIZE,
+    cols: 1,
+    rows: 1,
+    outlines: []
+  };
 }
 
 function nearSquareDimensions(itemCount) {
@@ -1538,6 +1776,10 @@ export function buildLevelOneModel(
   layoutMode,
   conceptPrevalenceById
 ) {
+  if (layoutMode === 'Modelcard') {
+    return buildModelcardAtlasModel(chapterConcepts, blocksByChapterId, conditionsByBlockId, conceptPrevalenceById);
+  }
+
   const isPrevalenceMatrix = layoutMode === 'Prevalence';
   if (isPrevalenceMatrix) {
     const runs = chapterConcepts
@@ -1579,6 +1821,7 @@ export function buildLevelOneModel(
     }));
 
     return {
+      kind: 'grid',
       tiles,
       cols: Math.max(1, layout.cols),
       rows: Math.max(1, layout.rows),
@@ -1619,6 +1862,7 @@ export function buildLevelOneModel(
   }));
 
   return {
+    kind: 'grid',
     tiles,
     cols: Math.max(1, layout.cols),
     rows: Math.max(1, layout.rows),

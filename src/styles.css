@@ -624,6 +624,199 @@ button {
   overflow-wrap: anywhere;
 }
 
+.atlas-radial-wrapper {
+  isolation: isolate;
+}
+
+.atlas-radial-host {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #d7e1e8;
+  border-radius: 12px;
+}
+
+.atlas-radial-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  background:
+    radial-gradient(circle at center, #ffffff 0%, #ffffff 50%, #f4f8fb 100%),
+    #ffffff;
+}
+
+.atlas-radial-svg-atlas {
+  aspect-ratio: 1 / 1;
+}
+
+.atlas-radial-svg-semicircle {
+  aspect-ratio: 1000 / 690;
+}
+
+.atlas-radial-sector {
+  stroke: transparent;
+  stroke-width: 2;
+}
+
+.atlas-radial-sector.show-border {
+  stroke: #d4e0e8;
+}
+
+.atlas-radial-semicircle-frame {
+  fill: #f8fbfd;
+  stroke: transparent;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.atlas-radial-semicircle-frame.show-border {
+  stroke: #9fb4c4;
+}
+
+.atlas-radial-region-label {
+  color: #24475c;
+  pointer-events: none;
+}
+
+.atlas-radial-region-icon {
+  color: #264e66;
+  opacity: 0.82;
+  filter: drop-shadow(0 1px 1px #ffffffcc);
+}
+
+.atlas-radial-region-number {
+  font-size: 18px;
+  font-weight: 800;
+  fill: #213c4f;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.atlas-radial-curved-label {
+  fill: #1f4156;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.atlas-radial-chapter-label text {
+  fill: #17384f;
+  font-size: 22px;
+  font-weight: 800;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+.atlas-radial-subchapter-separator {
+  stroke: #627d90;
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  opacity: 0.68;
+  pointer-events: none;
+}
+
+.atlas-radial-subchapter-label {
+  fill: #294c62;
+  font-size: 12px;
+  font-weight: 800;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.atlas-radial-prevalence-scale {
+  color: #46697e;
+  pointer-events: none;
+}
+
+.atlas-radial-prevalence-scale line {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.atlas-radial-prevalence-scale .atlas-radial-prevalence-scale-tick {
+  stroke-width: 2.4;
+}
+
+.atlas-radial-prevalence-scale text {
+  fill: #294e65;
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.atlas-radial-guide-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.atlas-marker-toggle {
+  min-width: 4.8rem;
+}
+
+.atlas-radial-node {
+  stroke: #ffffff;
+  stroke-width: 1.4;
+  transition:
+    stroke 120ms ease,
+    stroke-width 120ms ease,
+    filter 120ms ease,
+    opacity 120ms ease;
+}
+
+.atlas-radial-node.interactive {
+  cursor: pointer;
+}
+
+.atlas-radial-node.interactive:hover {
+  stroke: #123d5a;
+  stroke-width: 2.4;
+  filter: drop-shadow(0 2px 4px #16334a44);
+}
+
+.atlas-radial-node:focus-visible {
+  outline: none;
+  stroke: #0f4f79;
+  stroke-width: 3.2;
+  filter: drop-shadow(0 0 4px #0f4f7980);
+}
+
+.atlas-radial-node.selected {
+  stroke: #0f4f79;
+  stroke-width: 4;
+  filter: drop-shadow(0 3px 7px #0f4f7960);
+}
+
+.atlas-radial-node.flash {
+  animation: radial-node-flash 900ms ease-out;
+}
+
 .details-area {
   border-left: 1px solid #d7e0e8;
   background:
@@ -1134,7 +1327,27 @@ button {
   }
 }
 
+@keyframes radial-node-flash {
+  0% {
+    stroke-width: 1.4;
+    filter: drop-shadow(0 0 0 #0f4f7900);
+  }
+  50% {
+    stroke-width: 5;
+    filter: drop-shadow(0 0 7px #0f4f79bb);
+  }
+  100% {
+    stroke-width: 2.4;
+    filter: drop-shadow(0 0 3px #0f4f7966);
+  }
+}
+
 @media (max-width: 1100px) {
+  .app-shell {
+    height: auto;
+    min-height: 100vh;
+  }
+
   .utility-row {
     grid-template-columns: 1fr;
     align-items: stretch;
@@ -1159,14 +1372,33 @@ button {
   }
 
   .workspace {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .atlas-area {
+    overflow: visible;
+  }
+
+  .atlas-grid-wrapper {
+    height: auto;
+    grid-template-rows: auto auto;
+    overflow: visible;
+  }
+
+  .atlas-radial-host {
+    height: auto;
+  }
+
+  .atlas-radial-svg {
+    height: auto;
   }
 
   .details-area {
     border-left: none;
     border-top: 1px solid #d8e1e8;
-    max-height: 44vh;
+    max-height: none;
+    overflow: visible;
   }
 
   .atlas-color-guide {

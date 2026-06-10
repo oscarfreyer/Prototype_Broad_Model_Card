@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AtlasGrid from './components/AtlasGrid';
+import AtlasRadial from './components/AtlasRadial';
 import Controls from './components/Controls';
 import DetailsPanel from './components/DetailsPanel';
 import { downloadTableDatasetJson } from './data/tableDataset.js';
@@ -18,9 +19,10 @@ import {
 } from './layout/level2Layout.js';
 
 const VIEW_MODES = ['Overall', 'Performance', 'Evidence', 'Intended use'];
-const LAYOUT_MODES = ['Grouped', 'Prevalence'];
+const LAYOUT_MODES = ['Modelcard', 'Grouped', 'Prevalence'];
 const MAX_SEARCH_MATCHES = 80;
 const EMPTY_LEVEL2_MODEL = Object.freeze({
+  kind: 'grid',
   chapterId: null,
   tiles: [],
   cols: 1,
@@ -306,7 +308,7 @@ function App() {
 
     if (latestRequestedLevel2KeyRef.current === meta.key) {
       setPendingLevel2Key((pending) => (pending === meta.key ? null : pending));
-      setLevel2ComputeError(errorMessage || 'Failed to prepare level 2 matrix.');
+      setLevel2ComputeError(errorMessage || 'Failed to prepare chapter view.');
     }
   }, []);
 
@@ -456,10 +458,11 @@ function App() {
     return level2Model || EMPTY_LEVEL2_MODEL;
   }, [currentLevel, level1Model, level2Model]);
 
-  const tilesInView = viewModel.tiles;
+  const tilesInView = viewModel.tiles || [];
   const colsInView = viewModel.cols;
   const rowsInView = viewModel.rows;
   const outlinesInView = viewModel.outlines || [];
+  const isRadialView = viewModel.kind === 'radial-atlas' || viewModel.kind === 'semicircle-chapter';
   const isAwaitingLevel2Model =
     currentLevel === 1 &&
     Boolean(activeLevel2Key) &&
@@ -762,12 +765,12 @@ function App() {
           {showLevel2Loading ? (
             <div className="atlas-loading-state" role="status" aria-live="polite">
               <div className="atlas-loading-spinner" aria-hidden="true" />
-              <p>Preparing level 2 matrix...</p>
+              <p>Preparing chapter view...</p>
             </div>
           ) : null}
           {showLevel2Error ? (
             <div className="atlas-loading-state atlas-loading-error" role="status" aria-live="polite">
-              <p>{level2ComputeError || 'Could not prepare level 2 matrix.'}</p>
+              <p>{level2ComputeError || 'Could not prepare chapter view.'}</p>
               <button
                 type="button"
                 className="control-btn secondary atlas-loading-action"
@@ -778,7 +781,23 @@ function App() {
               </button>
             </div>
           ) : null}
-          {!showLevel2Loading && !showLevel2Error ? (
+          {!showLevel2Loading && !showLevel2Error && isRadialView ? (
+            <AtlasRadial
+              viewModel={viewModel}
+              conceptsById={conceptsById}
+              conceptPrevalenceById={conceptPrevalenceById}
+              metricGetter={dataset.getMetricRow}
+              metricFilters={activeFilters}
+              viewMode={viewMode}
+              selectedTileId={selectedTileId}
+              showGroupBorders={showGroupBorders}
+              focusTileId={focusState.tileId}
+              focusToken={focusState.token}
+              onTileSelect={handleTileSelect}
+              onBackgroundClick={clearSelection}
+            />
+          ) : null}
+          {!showLevel2Loading && !showLevel2Error && !isRadialView ? (
             <AtlasGrid
               cols={colsInView}
               rows={rowsInView}

@@ -2,349 +2,264 @@
 
 ## Executive Summary
 
-This prototype explores a different kind of model card for healthcare AI: not a single static document, but an interactive, ontology-grounded atlas that maps model quality across the ICD-11 disease space. Instead of asking a reader to interpret one aggregate performance number for an entire model, the system exposes how quality, evidence, and intended-use fit vary by condition, task, and population slice.
+Spatial Modelcard is a Vite and React prototype for exploring healthcare AI model behavior across an ICD-11 disease atlas. The prototype reframes a model card from a static document into an interactive map: users select a model, use case, demographic lens, and metric view, then inspect where model performance, evidence strength, and intended-use fit are strong, weak, missing, or out of scope.
 
-The current implementation is a client-side React application backed by generated JSON tables. It combines:
+The current system is a fully client-side application backed by generated JSON tables in `public/data/tables`. It has no backend, database, authentication, audit logging, or real clinical evidence ingestion. The runtime data are synthetic and should be treated as demonstration data only.
 
-- an ICD-11 hierarchy represented as a spatial atlas,
-- synthetic prevalence and model-quality signals,
-- multiple model versions and use-case variants,
-- demographic lenses for age, sex, and ethnicity,
-- a detailed side-panel that turns a selected condition into a compact, audience-specific model card.
+The prototype is coherent enough to demonstrate the core product idea, user interaction model, data contract, synthetic generation workflow, and technical architecture for an ontology-grounded model card. It is not production-ready for clinical governance or deployment decisions.
 
-The prototype is already coherent enough to demonstrate the concept, the user interaction model, the data contract, and a plausible evaluation framework. It is not yet a full system. The data are synthetic, model governance is manual, and there is no backend, audit layer, or real evidence ingestion pipeline.
+## Current Prototype State
 
-## What Problem the Prototype Tries to Solve
+The implementation currently provides:
 
-Conventional model cards are usually linear documents. They are useful for reporting, but they are weak at showing how model quality varies across a large clinical domain. In healthcare, a model may be strong for some diagnoses, weak for others, in scope for some populations, and out of scope for others. A single page or a small set of tables makes it hard to see:
+- Interactive ICD-11 atlas with chapter and condition-level navigation.
+- Model selection across registered model versions.
+- Use-case selection per model, including multiple use-case variants for a model.
+- Demographic lenses for age, sex, and ethnicity.
+- Four map views: `Overall`, `Performance`, `Evidence`, and `Intended use`.
+- Two layout modes: `Grouped` and `Prevalence`.
+- Search by ICD-11 code, concept id, or partial concept name.
+- Details panel that behaves as a compact condition-specific model card.
+- Patient and expert explanation modes in the details panel.
+- Warning catalog and recommended safeguards derived from the selected metric row.
+- Per-condition export as JSON and PDF.
+- Full assembled dataset export as JSON.
+- Admin page for generating and downloading model registry and metrics JSON.
+- Build and maintenance scripts for runtime data tables, prevalence data, validation, and layout tuning.
 
-- where the model is strong versus weak across the disease landscape,
-- how intended use changes by condition and cohort,
-- whether evidence quality keeps pace with claimed capability,
-- how different model versions compare across the same ontology,
-- where safeguards should be applied before deployment.
+The application entry points are:
 
-The prototype addresses this by making the model card spatial. It treats the ICD-11 hierarchy as navigable structure, then overlays model metrics on top of that structure. The result is closer to a risk-and-coverage map than a static disclosure document.
-
-## Core Idea
-
-The central idea is a "spatial model card":
-
-- `Space`: the ICD-11 ontology provides a clinically meaningful map of conditions.
-- `Metrics`: each condition can carry performance, evidence, and intended-use signals.
-- `Aggregation`: higher ontology levels summarize children, so chapters and blocks also become reportable units.
-- `Interaction`: users move between overview and detail, rather than reading a fixed narrative from top to bottom.
-- `Audience adaptation`: the same underlying record can be shown in a patient-friendly or expert-facing form.
-
-In other words, the prototype reframes a model card from a static artifact into an exploratory interface for capability, evidence, and safety communication.
-
-## Prototype Scope
-
-The current prototype covers a meaningful but deliberately limited slice of the full vision.
-
-### In Scope
-
-- Interactive atlas of the ICD-11 hierarchy.
-- Model selection across multiple versions.
-- Use-case selection across multiple model/use-case variants.
-- Demographic filters for age, sex, and ethnicity.
-- Four primary views: `Overall`, `Performance`, `Evidence`, `Intended use`.
-- Drill-down from high-level disease areas to condition-level detail.
-- Search by ICD-11 code or partial condition name.
-- Detailed condition card with warnings and safeguards.
-- Export of per-condition detail as JSON and PDF.
-- Admin workflow for generating a new model/use-case dataset.
-- Build scripts for generating and validating synthetic runtime tables.
-
-### Out of Scope
-
-- Real clinical outcome data ingestion.
-- Real regulatory or institutional governance workflows.
-- Authentication, authorization, audit logging, or approval chains.
-- Longitudinal monitoring and post-deployment drift analysis.
-- External evidence retrieval from literature or registries.
-- Real deployment integration into EHR or clinical workflow systems.
-- Human factors validation or clinical usability studies.
+- Main app: `index.html`, implemented through `src/main.jsx` and `src/App.jsx`.
+- Admin app: `admin.html`, implemented through `src/admin/main.jsx` and `src/admin/AdminApp.jsx`.
 
 ## Prototype Inventory
 
-At the time of this summary, the generated runtime dataset contains:
+The generated runtime dataset currently contains:
 
 - `21` ICD-11 chapters.
-- `225` blocks.
-- `2,400` top-level condition categories used as the main evaluable units.
-- `11,042` additional high-depth ICD categories represented in the hierarchy.
+- `225` ICD-11 blocks.
+- `13,442` level-2 category concepts.
+- `2,400` top-level condition categories used as primary metric anchors.
+- `11,042` deeper level-2 ICD categories represented in the hierarchy.
 - `13,688` total concepts in the atlas graph.
-- `7` model entries in the runtime registry.
-- `10` generated model/use-case metric files.
-- `5` observed use-case labels in the runtime registry: `Clinician Facing CDSS`, `Discharge letter generation`, `CDSS`, `Radiology image analysis`, and `Skin lesion CDSS`.
+- `7` registered model entries.
+- `10` generated model/use-case metrics files.
+- `5` observed runtime use-case labels:
+  - `Clinician Facing CDSS`
+  - `Discharge letter generation`
+  - `CDSS`
+  - `Radiology image analysis`
+  - `Skin lesion CDSS`
+
+The base metric axes currently include:
+
+- Context: `Clinical`
+- Age: `All ages`, `Age 0-17`, `Age 18-39`, `Age 40-64`, `Age 65+`
+- Sex: `All sexes`, `Sex Female`, `Sex Male`
+- Ethnicity: `All ethnicities`, `Ethnicity White`, `Ethnicity Black`, `Ethnicity Hispanic`, `Ethnicity Asian`, `Ethnicity Other`
+
+## Problem Statement
+
+Traditional model cards are usually linear documents. They are useful for disclosure, but weak at showing local variation across a large clinical domain. In healthcare AI, a model may be strong for one diagnosis, weak for another, validated in one cohort, missing evidence in another, and entirely out of scope for a third.
+
+This prototype addresses that problem by making the clinical ontology the primary navigation surface. The disease space becomes the frame for inspecting:
+
+- local performance variation,
+- evidence strength and validation depth,
+- intended-use alignment,
+- missing or uncertain metric regions,
+- safeguards needed before deployment,
+- model and use-case differences across the same ontology.
+
+The core design claim is that clinical model cards should behave more like risk and coverage maps than static compliance documents.
+
+## Core Concept
+
+The system is built around a spatial model card:
+
+- `Ontology`: ICD-11 provides the map of clinical concepts.
+- `Metrics`: each evaluable condition can carry performance, uncertainty, evidence, intended-use, and warning signals.
+- `Rollups`: chapter and block views summarize child metric rows.
+- `Interaction`: users move between overview, chapter drill-down, search, and condition detail.
+- `Audience modes`: patient and expert views use the same data but different explanation language.
+
+The visible model card in the details panel is derived at runtime. It is not stored as a separate document. The canonical runtime inputs are concept metadata, model registry metadata, prevalence data, and compact metric rows.
+
+## User Experience
+
+The main workflow is:
+
+1. Select a model.
+2. Select an available use case for that model.
+3. Select demographic lenses.
+4. Select a metric view and layout mode.
+5. Inspect the colored ICD-11 map.
+6. Drill from the overview into a chapter-level matrix.
+7. Click or search for a concept.
+8. Review the condition-specific model card, warnings, and safeguards.
+9. Export the condition card or full assembled dataset when needed.
+
+The interface supports two usage modes:
+
+- Overview-first: scan the atlas for weak regions, missing data, or out-of-scope areas.
+- Condition-first: search for a specific ICD-11 code or diagnosis and inspect the local model card.
+
+## Application Architecture
+
+The prototype is a static browser application.
+
+```text
+index.html
+admin.html
+src/
+  App.jsx                         Main atlas application shell
+  main.jsx                        Main React entry
+  admin/
+    AdminApp.jsx                  Admin generation workflow
+    main.jsx                      Admin React entry
+    admin.css                     Admin styles
+  components/
+    Controls.jsx                  Header controls, search, breadcrumbs, export
+    AtlasGrid.jsx                 Interactive colored tile atlas
+    DetailsPanel.jsx              Condition-level model card and exports
+  data/
+    tableDataset.js               Runtime table loading, normalization, rollups
+    useTableDataset.js            React data-selection hook
+    generateSynth.js              Synthetic source dataset generator
+    config/                       Source registry, prevalence, validation config
+  layout/
+    atlasLayout.js                Level-1 layout primitives and algorithms
+    level2Layout.js               Chapter drill-down layout builder
+    layoutTuning*.js              Layout tuning inputs and generated values
+  workers/
+    level2LayoutWorker.js         Web worker for level-2 layout computation
+  utils/
+    grading.js                    Performance/evidence/overall grading utilities
+    overallTier.js                Overall score availability and grade logic
+public/data/tables/
+  atlas-base.json                 Runtime concept hierarchy and axes
+  prevalence-by-code.json         ICD-code prevalence map
+  model-registry.json             Registered models and use-case variants
+  models/*.metrics.json           Compact metric payloads per model/use case
+scripts/
+  *.mjs                           Data generation, validation, tuning, migration
+```
 
-The ontology metadata reports ICD-11 MMS as the reference classification, with the generated atlas based on the `Version:2026 Jan 17 - 05:30 UTC` release metadata stored in the runtime tables.
+## Runtime Data Flow
 
-## Rationale for the Approach
+The main app uses `useTableDataset` to load and compose runtime data:
 
-The approach is motivated by several design claims.
+1. `loadTableConfig()` loads:
+   - `data/tables/atlas-base.json`
+   - `data/tables/prevalence-by-code.json`
+   - `data/tables/model-registry.json`
+2. The model registry is normalized so each model version has a list of use-case variants.
+3. The selected model and use case determine which metrics file is loaded from `data/tables/models`.
+4. `buildTableDataset()` combines base data, prevalence, registry metadata, and selected model metrics into one runtime dataset object.
+5. The app calls `dataset.getMetricRow(conceptId, filters)` to retrieve condition-level rows or generated rollups.
 
-### 1. A model card should expose local variation, not only global averages
+Metric filters include:
 
-Clinical AI systems rarely behave uniformly across all diseases and populations. A spatial atlas makes non-uniformity visible.
+- `model_version`
+- `task_mode`
+- `context`
+- `age_lens`
+- `sex_lens`
+- `ethnicity_lens`
 
-### 2. Intended use is as important as performance
+The app currently uses the first available context, which is `Clinical`.
 
-A model can perform well numerically and still be inappropriate for a condition, workflow, or population. The prototype therefore treats intended-use alignment as a first-class signal rather than as prose buried in a disclaimer section.
+## Data Contract
 
-### 3. Evidence quality should be inspectable, not implicit
+### Atlas Base
 
-Performance numbers without study context can be misleading. The prototype includes validation type, study count, sites, sample size, and peer-reviewed study count, then derives an evidence grade from those components.
+`public/data/tables/atlas-base.json` stores the canonical atlas structure used by the client:
 
-### 4. Safety communication should be actionable
+- concept hierarchy,
+- ICD-11 identifiers and display labels,
+- concept levels,
+- parent-child relationships,
+- chapter and block metadata,
+- metric axes,
+- source combo definitions used by the generated tables.
 
-Instead of only showing metrics, the interface surfaces warnings and recommended safeguards. This makes the model card more operational and closer to deployment decision support.
+Concept display levels are:
 
-### 5. One representation should support different audiences
+- `0`: chapter
+- `1`: block
+- `2`: category or condition
 
-Patients and experts do not need the same language. The prototype keeps one underlying record but provides two explanation modes.
+Top-level condition categories are the primary metric anchors. Deeper level-2 concepts are included in the hierarchy and can resolve through inherited or stemmed metric anchors where applicable.
 
-## Requirements the Prototype Appears to Satisfy
+### Prevalence Data
 
-### Functional Requirements
+`public/data/tables/prevalence-by-code.json` stores a canonical `ICD code -> prevalence score` map. The atlas uses prevalence for:
 
-- Represent the clinical domain using a recognized hierarchy rather than a flat label list.
-- Allow users to compare multiple models and model versions.
-- Allow a model to have multiple intended use cases.
-- Support subgroup analysis using demographic lenses.
-- Show condition-level quality indicators and higher-level rollups.
-- Make intended-use fit visible at the same level as performance and evidence.
-- Provide drill-down and search across a large ontology.
-- Provide a detailed explanation panel for the selected concept.
-- Provide an exportable artifact per condition.
-- Support addition of new models without editing core UI code.
+- prevalence-based layout ordering,
+- rarity labels in tile tooltips,
+- synthetic metric generation,
+- rollup weighting.
 
-### Information Requirements
+Prevalence values are synthetic normalized scores, not real epidemiological prevalence estimates.
 
-- Store a canonical concept hierarchy.
-- Store prevalence-like weights for disease concepts.
-- Store model registry metadata separately from metric payloads.
-- Store condition-level metric rows in a compact, serializable format.
-- Preserve enough metadata to reconstruct higher-level rollups on demand.
+### Model Registry
 
-### System Requirements
+`public/data/tables/model-registry.json` stores the list of visible models. Each model can declare:
 
-- Run as a static client-side application.
-- Load runtime data from JSON files.
-- Keep interaction responsive even when computing dense layouts.
-- Support deterministic build-time generation of synthetic artifacts.
-- Validate configuration inputs before data generation.
+- `model_version`
+- `model_name`
+- `display_name`
+- `model_release`
+- `status`
+- `effects`
+- `capabilities`
+- `default_use_case`
+- `use_case_variants`
 
-### Communication Requirements
+Each use-case variant points to one metrics file. This lets one model version expose separate metric payloads for different workflows without changing core UI code.
 
-- Make uncertainty and missing evidence explicit.
-- Translate raw signals into grades and warnings.
-- Present the same concept in both lay and expert language.
-- Offer downloadable outputs for documentation and sharing.
+### Metrics Files
 
-## Conceptual Model
+`public/data/tables/models/*.metrics.json` stores compact metric rows for one model/use-case payload.
 
-The prototype models the world through four linked entities.
+Each encoded row contains:
 
-### 1. Concept
+- `perf`
+- `ci_low`
+- `ci_high`
+- `evidence_grade`
+- `n_samples`
+- `n_sites`
+- `n_studies`
+- `peer_reviewed_studies`
+- `validation_type`
+- `in_intended_use`
+- `intended_use_coverage`
+- `intended_use_level`
+- `warnings`
 
-A concept is a node in the ICD-11 hierarchy. Concepts have:
+Rows are keyed by top-level condition id and indexed by demographic/context combinations.
 
-- an identifier,
-- a parent-child relationship,
-- a level in the hierarchy,
-- a display label,
-- ICD code information,
-- a prevalence score when relevant.
+## Metrics and Grading
 
-The hierarchy is simplified into three primary display levels:
+The atlas has four user-facing views.
 
-- `Level 0`: chapter,
-- `Level 1`: block,
-- `Level 2`: category/condition.
+### Overall
 
-Higher-depth ICD categories also exist. These are included in the data model, but the primary evaluable units are the top-level condition categories. Deeper categories can inherit metric anchors from their top-level counterparts.
+`Overall` is a composite availability-aware grade. A concept receives no overall score when:
 
-### 2. Context
+- the selected row is out of scope,
+- evidence data are missing,
+- performance data are missing,
+- no metric row is available.
 
-A context is the combination of:
+When all required inputs exist, `overallGradeFromRow()` combines performance, evidence, and intended-use fit into an A-F grade.
 
-- model version,
-- use case,
-- clinical context,
-- age lens,
-- sex lens,
-- ethnicity lens.
+### Performance
 
-This turns the model card into a multidimensional object rather than a single record.
+`Performance` maps the numeric `perf` value to A-F grades. Missing performance is shown as no performance data.
 
-### 3. Metric Row
-
-For a given condition and context, the system stores a metric row with fields such as:
-
-- performance score,
-- confidence interval,
-- evidence grade,
-- validation type,
-- study count,
-- peer-reviewed study count,
-- sample size,
-- site count,
-- intended-use coverage,
-- intended-use level,
-- warning codes.
-
-### 4. Derived Card
-
-The visible "model card" in the side panel is derived from the metric row plus context metadata. It is not stored as a separate canonical object. This is important: the model card is a view assembled from normalized data.
-
-## User Experience Model
-
-The main user journey is:
-
-1. Select a model and use case.
-2. Select a metric view and a population lens.
-3. See the disease space recolored according to the chosen metric.
-4. Drill from the atlas overview into a chapter-level matrix.
-5. Select a condition.
-6. Review the condition-specific model card, warnings, and safeguards.
-7. Export the result if needed.
-
-The interface supports two complementary ways of reading the data:
-
-- `Overview-first`: identify hotspots and broad regions of concern.
-- `Condition-first`: search for a condition and inspect its local card.
-
-## UI Modules
-
-The prototype is organized around a small number of visible modules.
-
-### 1. Controls Header
-
-The controls header provides:
-
-- model selection,
-- use-case selection,
-- demographic lens filters,
-- metric view selection,
-- layout mode selection,
-- label toggle,
-- search,
-- breadcrumb navigation,
-- export of the current assembled dataset.
-
-This module acts as the global state entry point for the atlas.
-
-### 2. Atlas Grid
-
-The atlas grid is the main visualization surface. It renders tiles for the active ontology level and colors them based on the selected view:
-
-- `Overall`: composite quality score,
-- `Performance`: measured performance grade,
-- `Evidence`: evidence strength grade,
-- `Intended use`: in-scope vs partially in-scope vs out-of-scope.
-
-It also shows tooltips, legends, labels, and selection state.
-
-### 3. Details Panel
-
-The details panel turns the selected concept into a condition-specific model card. It includes:
-
-- concept identity and hierarchy,
-- model and population context,
-- four summary cards,
-- warnings,
-- recommended safeguards,
-- JSON and PDF export.
-
-It also supports `Patient view` and `Expert view`, which rephrase explanations without changing the underlying facts.
-
-### 4. Search Results Module
-
-Search supports ICD code fragments and free-text name matching. When multiple hits exist, the results are shown in the details panel so users can navigate directly to the correct concept.
-
-### 5. Admin Application
-
-The admin application is a separate entry point. It allows an operator to:
-
-- load the current runtime tables,
-- define a new model name and release,
-- select or type a use case,
-- generate a synthetic metric file for that model/use-case pair,
-- generate an updated model registry payload,
-- download both files for manual placement into the runtime data directory.
-
-This is a prototype authoring workflow, not yet a production administration system.
-
-## Data Artifacts
-
-The runtime architecture is table-based. Four artifact types matter.
-
-| Artifact | Purpose |
-| --- | --- |
-| `atlas-base.json` | Canonical concept hierarchy, metric axes, and top-level condition ids |
-| `prevalence-by-code.json` | Canonical mapping from ICD code to synthetic prevalence score |
-| `model-registry.json` | Registry of models, metadata, default use cases, and links to metrics files |
-| `models/*.metrics.json` | One file per model/use-case pair containing compact condition-level metric rows |
-
-This separation is conceptually strong because it isolates:
-
-- ontology structure,
-- prevalence priors,
-- model inventory,
-- model-specific evidence/performance payloads.
-
-## Data Generation Logic
-
-The prototype depends heavily on build-time generation.
-
-### ICD Hierarchy
-
-The hierarchy is built from ICD-11 source data into a concept graph containing chapters, blocks, top-level categories, and higher-depth categories.
-
-### Synthetic Prevalence
-
-Prevalence is not real epidemiology. It is synthetically estimated from:
-
-- chapter-level base prevalence priors,
-- title-based regex rules that increase or decrease prevalence likelihood,
-- deterministic seeded noise,
-- optional condition overrides.
-
-This produces a prevalence score per ICD code, which is then used both as a display cue and as a weighting factor for rollups.
-
-### Synthetic Model Metrics
-
-Model metrics are generated from a combination of:
-
-- disease prevalence,
-- use-case effects,
-- demographic lens effects,
-- chapter-specific adjustments,
-- per-model effects,
-- seeded stochasticity,
-- rules about missing performance or missing validation data.
-
-The system then derives:
-
-- confidence intervals,
-- intended-use coverage,
-- validation type,
-- study and site counts,
-- peer-reviewed study counts,
-- evidence grade,
-- warnings.
-
-The output is synthetic but structurally realistic enough to exercise the interface and data model.
-
-## Metric Design
-
-The prototype uses four main metric families.
-
-### 1. Performance
-
-Performance is represented as a numeric score between `0` and `1`, then mapped to a grade:
+Current performance thresholds are:
 
 - `A`: `>= 0.90`
 - `B`: `0.80-0.899`
@@ -353,432 +268,597 @@ Performance is represented as a numeric score between `0` and `1`, then mapped t
 - `E`: `0.50-0.599`
 - `F`: `< 0.50`
 
-Confidence intervals are also tracked.
+### Evidence
 
-### 2. Evidence
+`Evidence` maps validation metadata to A-F grades. Evidence derivation uses validation type, study count, site count, peer-reviewed study count, sample size, prevalence context, use case, and chapter-specific adjustments.
 
-Evidence is derived from a composite signal based on:
+Recognized validation types include:
 
-- validation type,
-- number of studies,
-- number of sites,
-- number of peer-reviewed studies,
-- sample size.
+- `clinical_study_multisite`
+- `clinical_study_single_site`
+- `benchmark`
+- `vignette_study`
+- `simulation_study`
+- `internal_test`
 
-The evidence signal is weighted as:
+Missing validation metadata is explicitly represented.
 
-- `0.33` validation type score,
-- `0.17` study count score,
-- `0.12` site count score,
-- `0.18` peer-review score,
-- `0.20` sample-size score.
+### Intended Use
 
-Additional penalties are applied for rare conditions and for chapter `06` in clinician-facing CDSS mode. The resulting score is then mapped to an evidence grade from `A` to `F`.
+`Intended use` shows whether the selected model/use-case/population row is:
 
-### 3. Intended Use
+- `in_scope`
+- `partially_in_scope`
+- `out_of_scope`
 
-Intended use is modeled as an explicit scope variable with three normalized states:
+Out-of-scope rows suppress overall scoring and trigger safeguards in the details panel.
 
-- `in_scope`,
-- `partially_in_scope`,
-- `out_of_scope`.
+## Rollups
 
-This is important because the system does not let performance dominate the interpretation of whether a model should be used at all.
+The app stores primary metrics at condition level, then derives higher-level rows on demand.
 
-### 4. Overall Score
+Rollups are used for chapter and block-level display. They aggregate child rows with prevalence-aware weighting where available. Conservative aggregation is applied for CDSS-like use cases, and the warning set is aggregated from child rows when warnings are common enough to matter at the parent level.
 
-The overall score combines performance, evidence, and intended-use fit. The implementation uses:
-
-- `0.35` performance grade score,
-- `0.20` raw performance value,
-- `0.30` evidence grade score,
-- `0.15` intended-use score.
-
-If the condition is out of scope, or if performance/evidence are missing, the system shows `No overall score` rather than manufacturing a misleading composite.
-
-## Rollup and Aggregation Logic
-
-The prototype does not store only leaf-level records. It computes meaningful rollups for blocks and chapters.
-
-### Condition Level
-
-Condition rows come from compact arrays stored in the per-model metrics files. A row format definition tells the runtime how to decode each tuple.
-
-### Block and Chapter Level
-
-Higher-level nodes are aggregated from child condition rows:
-
-- prevalence-weighted averages are used for most rollups,
-- intended-use coverage is derived from child scope states,
-- warnings are aggregated when they appear often enough among children,
-- clinician-facing CDSS rollups use a conservative lower-end aggregation for performance rather than a simple mean.
-
-This makes the overview tiles interpretable while still grounded in the underlying condition rows.
+This is important for interpretation: parent tiles are summaries, not direct measurements.
 
 ## Layout Model
 
-The "spatial" part of the model card is not arbitrary. The prototype has two layout modes.
+The atlas has two main visual levels:
+
+- Level 1 screen: overview across chapters and blocks.
+- Level 2 screen: chapter drill-down showing condition/category tiles within the selected chapter.
+
+The current UI labels this as `Level {currentLevel + 1}`.
 
 ### Grouped Layout
 
-Grouped layout preserves the ontology grouping:
-
-- level 1 view arranges blocks under chapters,
-- level 2 view arranges conditions under blocks.
-
-The algorithm tries to create compact, legible balanced matrices. Layout tuning parameters are partly hand-set and partly optimized offline.
+`Grouped` layout clusters tiles by ICD block. It preserves ontology grouping and shows optional group borders and labels.
 
 ### Prevalence Layout
 
-Prevalence layout reorders conditions by prevalence and places them radially. This gives a different reading mode: instead of preserving the hierarchy visually, it emphasizes how common or rare the represented areas are.
+`Prevalence` layout sorts and places concepts by prevalence-like score. This is intended to make high-prevalence or high-support concepts easier to scan.
 
-### Worker-Based Level-2 Rendering
+### Worker-Backed Level-2 Layout
 
-The more detailed level-2 layout is computed in a Web Worker and cached by chapter and layout mode. This keeps the UI responsive when moving into dense disease regions.
+Level-2 chapter layout can be expensive for dense chapters. The app computes these layouts through `src/workers/level2LayoutWorker.js` when browser workers are available. If workers are unavailable, it falls back to an asynchronous main-thread computation.
 
-## Warning and Safeguard Model
+Computed level-2 layouts are cached by:
 
-The details panel contains a small but important governance layer.
+- chapter id,
+- layout mode,
+- dataset token.
 
-Warnings include examples such as:
+The cache is cleared when the selected dataset changes.
 
-- outside intended use,
-- clinician review required,
-- performance below target,
-- no performance data,
-- no validation data,
-- high uncertainty,
-- limited validation depth,
-- low support for rare conditions.
+## UI Components
 
-From these signals, the system derives suggested safeguards such as:
+### Controls
 
-- block unsupported use,
-- require human confirmation,
-- collect local validation evidence,
-- tighten uncertainty monitoring,
-- strengthen validation depth,
-- maintain clinician-in-the-loop governance.
+`src/components/Controls.jsx` owns the visible top controls:
 
-This is one of the most promising parts of the prototype because it shifts the model card from passive documentation toward operational decision support.
+- project title and help popover,
+- model selector,
+- use-case selector,
+- age, sex, and ethnicity selectors,
+- metric view selector,
+- layout mode selector,
+- labels/borders toggle,
+- search input,
+- breadcrumbs,
+- back button,
+- full dataset JSON export.
 
-## Administrative and Authoring Workflow
+### Atlas Grid
 
-The current authoring flow is deliberately lightweight:
+`src/components/AtlasGrid.jsx` renders the tile atlas. It handles:
 
-1. Load the existing registry and atlas base.
-2. Enter a new model name and release.
-3. Select a supported use case or define a custom one.
-4. Generate a synthetic metrics payload for all top-level conditions and all demographic combinations relevant to that use case.
-5. Download a new `model-registry.json` and the new metrics file.
-6. Manually move those files into the runtime data directory.
+- responsive tile sizing with `ResizeObserver`,
+- metric-to-color mapping,
+- legends for each metric view,
+- group borders and labels,
+- hover tooltips,
+- tile selection,
+- focus and flash behavior after search navigation.
 
-This proves that the data contract is extensible, but it also reveals one of the biggest gaps between prototype and product: curation is still manual and file-based.
+### Details Panel
 
-## Technical Architecture
+`src/components/DetailsPanel.jsx` renders the selected concept model card. It includes:
 
-The architecture is intentionally simple.
+- identity metadata,
+- context summary,
+- patient/expert audience toggle,
+- overall, performance, evidence, and intended-use sections,
+- warning list,
+- recommended safeguards,
+- search result selection,
+- per-condition JSON export,
+- per-condition PDF export through `jspdf`.
 
-```mermaid
-flowchart LR
-    A["ICD-11 hierarchy source"] --> B["Build/generation scripts"]
-    C["Prevalence rules and model registry config"] --> B
-    B --> D["atlas-base.json"]
-    B --> E["prevalence-by-code.json"]
-    B --> F["model-registry.json"]
-    B --> G["model metrics files"]
-    D --> H["Runtime dataset loader"]
-    E --> H
-    F --> H
-    G --> H
-    H --> I["React atlas viewer"]
-    I --> J["Controls"]
-    I --> K["Atlas grid"]
-    I --> L["Details panel"]
-    D --> M["Admin app"]
-    E --> M
-    F --> M
+The details panel derives warnings and safeguards from the selected metric row. It does not store an independent model-card document.
+
+## Admin Workflow
+
+The admin app at `admin.html` is a browser-based generator for new synthetic model/use-case payloads. It loads the current registry, atlas base, and prevalence data, lets the user define a model/use-case profile, then downloads:
+
+- updated `model-registry.json`,
+- one generated `<model>.<use-case>.metrics.json` file.
+
+The downloaded files must be moved into:
+
+- `public/data/tables/model-registry.json`
+- `public/data/tables/models/`
+
+The admin workflow is useful for prototyping but is not a production governance workflow. It has no persistence, permissions, approval state, or server-side validation.
+
+## Build and Maintenance Commands
+
+Install and run:
+
+```bash
+npm install
+npm run dev
 ```
 
-### Architectural Characteristics
+Default local routes:
+
+- Main app: `http://localhost:5173/`
+- Admin app: `http://localhost:5173/admin.html`
 
-- Frontend-only runtime.
-- Static JSON tables as the application data layer.
-- No database and no API server.
-- On-demand decoding and aggregation in the browser.
-- Web Worker for expensive level-2 layout computation.
-- Separate admin entry point for data generation.
+Available package scripts:
 
-This is appropriate for a prototype because it minimizes infrastructure complexity while still validating the core interaction pattern.
+```bash
+npm run dev
+npm run build
+npm run preview
+npm run build-data-tables
+npm run optimize-layout
+npm run generate-prevalence-by-code
+npm run validate-data-config
+```
 
-## Module-Level Architecture
+Important scripts:
 
-The implementation can be understood as six subsystems.
+- `scripts/build-data-tables.mjs`: rebuilds runtime atlas, registry, prevalence, and metrics tables from source config and synthetic generation.
+- `scripts/validate-data-config.mjs`: validates source data config before generation.
+- `scripts/generate-prevalence-by-code.mjs`: regenerates prevalence mapping.
+- `scripts/optimize-layout.mjs`: tunes layout parameters.
+- `scripts/regenerate-model-archetypes.mjs`: regenerates synthetic model archetypes.
+- `scripts/migrate-evidence-grading.mjs`: migrates evidence-related metric fields.
+- `scripts/retune-performance-metrics.mjs`: adjusts synthetic performance distributions.
 
-### 1. Viewer Application
+## Technical Dependencies
 
-Responsible for:
+Runtime dependencies:
 
-- global UI state,
-- active filters,
-- level navigation,
-- search behavior,
-- export of assembled dataset,
-- orchestration of layout models and selected concept state.
+- React 18
+- React DOM 18
+- jsPDF
 
-### 2. Dataset Loader and Normalizer
+Development dependencies:
 
-Responsible for:
+- Vite 5
+- `@vitejs/plugin-react`
 
-- loading table config,
-- loading the currently selected model metrics file,
-- normalizing registry variants,
-- decoding compact metric tuples,
-- exposing `getMetricRow(conceptId, combo)` as the core runtime query primitive.
+The app is plain JavaScript and CSS. There is no TypeScript, server framework, state-management library, API client, router, or test framework configured.
 
-### 3. Metrics and Grading Engine
+## Strengths of the Current Prototype
 
-Responsible for:
+- Demonstrates the spatial model-card concept clearly.
+- Uses a recognized clinical ontology as the organizing structure.
+- Separates atlas base data, prevalence data, model registry, and model metrics.
+- Supports multiple model versions and use-case variants without UI code changes.
+- Makes missing data and out-of-scope use visible instead of hiding them in prose.
+- Provides patient and expert explanation modes from the same underlying row.
+- Uses worker-backed layout computation for dense chapter drill-downs.
+- Keeps runtime deployment simple because the app can be served as static assets.
 
-- performance grading,
-- evidence signal computation,
-- intended-use scoring,
-- overall score derivation,
-- rollup generation,
-- fallback handling for missing validation fields.
+## Known Limitations
 
-### 4. Layout Engine
+- All metric and prevalence data are synthetic.
+- ICD-11 hierarchy handling is generated and simplified for this prototype.
+- The app has no backend, persistence, authentication, authorization, audit trail, or approval workflow.
+- Admin generation is file-download based and manual.
+- There is no real evidence ingestion from literature, registries, validation reports, or monitoring systems.
+- There is no automated test suite currently configured.
+- There is no formal accessibility, clinical usability, or human-factors validation.
+- Rollup logic is heuristic and should be reviewed before any real governance use.
+- Overall scoring is prototype logic, not a validated clinical risk score.
+- The app currently assumes a single active context value, `Clinical`.
+
+## Productionization Gaps
+
+Before this concept could support real governance, the system would need:
+
+- source-of-truth backend for models, evidence, approvals, and metric history,
+- validated import pipeline for clinical evidence and performance reports,
+- versioned data schemas and migrations,
+- authenticated users and role-based access,
+- audit logging for model-card changes and exports,
+- governance workflow for review, approval, exceptions, and retirement,
+- automated tests for data normalization, rollups, grading, and UI behavior,
+- real ICD-11 synchronization strategy,
+- model monitoring and drift ingestion,
+- clinical review of grading thresholds, warnings, and safeguards,
+- accessibility and usability validation with target users.
+
+## Recommended Next Technical Priorities
+
+1. Add automated tests around `buildTableDataset()`, metric row lookup, rollups, and grading.
+2. Define and document JSON schemas for `atlas-base.json`, `model-registry.json`, and metrics files.
+3. Add a deterministic fixture dataset for development and regression testing.
+4. Replace file-download admin generation with a real persistence path if the prototype needs multi-user workflows.
+5. Separate synthetic-data generation assumptions from runtime normalization logic more explicitly.
+6. Add provenance metadata to each generated metrics file, including generator version and source config hash.
+7. Add validation that registry variants always point to existing metrics files and compatible metric axes.
+8. Review the overall score formula and rollup policy with domain experts before using it beyond demo scenarios.
+
+## Current Assessment
+
+The prototype is in a strong demo/MVP state. It successfully shows the core idea: an ICD-11-based spatial model card that can reveal model quality, evidence, intended-use fit, and safeguards at both overview and condition level.
+
+Technically, the project is simple and maintainable: static React app, generated JSON runtime tables, small component set, explicit data-loading layer, and focused utility modules. The main risks are not architectural complexity, but data validity and governance maturity. The next phase should focus less on adding UI surface area and more on hardening the data contract, tests, provenance, and validation workflow.
+
+## Visual Redesign Plan: Model-Card Shaped Spatial Atlas
+
+### Objective
+
+Improve the prototype's visual alignment with the concept of model cards by replacing the current rectangular tile-map appearance with recognisable card-like radial visualizations while preserving the existing model-card logic, ontology bindings, filters, metric views, search, drill-down, details panel, and export behavior.
+
+The desired end state is:
+
+- Atlas level: one fixed circular model-card overview divided into equal-area chapter sectors.
+- Each chapter sector: filled with smaller bubbles representing the chapter's child concepts.
+- Chapter identity: visible icon overlay and concise chapter label for fast recognition.
+- Level 2 chapter view: one semicircular parliament-style layout filled with equal-size bubbles for codes/conditions.
+- Existing semantics: colors still represent `Overall`, `Performance`, `Evidence`, or `Intended use`.
+- Existing interactions: hover tooltips, click selection, search focus, breadcrumb navigation, and details-panel behavior remain intact.
+
+### Architectural Constraint
+
+This redesign should not change the source-of-truth data model. The runtime contract should remain:
+
+- `public/data/tables/atlas-base.json` provides concept hierarchy and concept metadata.
+- `public/data/tables/prevalence-by-code.json` provides prevalence-like scores.
+- `public/data/tables/model-registry.json` provides model/use-case variants.
+- `public/data/tables/models/*.metrics.json` provides compact metric rows.
+- `buildTableDataset()` continues to expose `dataset.getMetricRow(conceptId, filters)`.
+- `DetailsPanel` continues to assemble condition-specific model-card content from selected concept and metric row.
+
+The visual redesign should be implemented as a layout and rendering change around the existing view-model boundary, not as a new data pipeline or governance system.
+
+### Current Implementation Boundary
+
+The current atlas flow is:
+
+1. `App.jsx` derives chapter, block, and condition groupings from the loaded dataset.
+2. `buildLevelOneModel()` in `src/layout/atlasLayout.js` produces level-1 tile placements.
+3. `createLevel2LayoutPayload()` and `buildLevel2ModelFromPayload()` in `src/layout/level2Layout.js` produce chapter drill-down placements.
+4. `level2LayoutWorker.js` computes level-2 layouts off the main thread when possible.
+5. `AtlasGrid.jsx` renders the placement model as a CSS grid of square tiles.
+6. `AtlasGrid.jsx` asks `metricGetter(concept_id, filters)` for each visible concept and maps the selected metric view to color.
+7. Tile selection updates `selectedConceptId`, which drives `DetailsPanel`.
 
-Responsible for:
+The redesign should keep steps 1, 6, and 7 intact. Steps 2 through 5 are the main areas to change.
 
-- grouped and prevalence-based layouts,
-- heading compression for labels,
-- run balancing,
-- spatial compaction,
-- level-1 and level-2 tile placement.
+### Proposed Data Shape for New Layout Models
+
+Introduce a shape-aware layout model that can coexist with the current grid model during development.
+
+Recommended model fields:
+
+```js
+{
+  kind: 'radial-atlas' | 'semicircle-chapter' | 'grid',
+  width: number,
+  height: number,
+  regions: [
+    {
+      id: string,
+      concept_id: string,
+      label: string,
+      icon: string,
+      path: string,
+      startAngle: number,
+      endAngle: number,
+      innerRadius: number,
+      outerRadius: number
+    }
+  ],
+  nodes: [
+    {
+      id: string,
+      concept_id: string,
+      parent_concept_id: string,
+      x: number,
+      y: number,
+      r: number,
+      level: number,
+      frame_group_id: string,
+      label: string
+    }
+  ]
+}
+```
 
-### 5. Details and Governance Layer
+The important rule is that every rendered bubble still carries a stable `concept_id`. This keeps metrics, search, selection, details, and export behavior compatible with the existing application state model.
 
-Responsible for:
+### Atlas-Level Design
 
-- expert and patient phrasing,
-- warning ranking,
-- safeguard generation,
-- exportable per-condition card construction.
+At the atlas level, render a fixed circular visualization:
 
-### 6. Authoring and Build Tooling
+- Divide the circle into 21 equal-angle or equal-area chapter sectors.
+- Prefer equal-area chapter sectors because the user goal is that every chapter has the same area size.
+- Use chapter order from ICD-11 metadata rather than prevalence order for the first implementation, unless a new explicit ordering decision is made.
+- Place each chapter's child bubbles inside its sector.
+- Use blocks as the first atlas-level bubble unit for the `Grouped` layout because the current level-1 grouped view is block-based.
+- Optionally use top-level conditions as atlas-level bubble units for a prevalence-oriented mode, matching the current `Prevalence` behavior.
+- Color each bubble using the existing metric view logic.
+- Draw sector boundaries as subtle card-like dividers.
+- Place a chapter icon near the radial midpoint of each sector.
+- Keep labels short and rely on tooltips for full names.
 
-Responsible for:
+The sector itself should primarily communicate chapter membership. The bubble color should communicate metric state.
 
-- synthetic dataset generation,
-- prevalence generation,
-- runtime table building,
-- data configuration validation,
-- admin-side model/use-case generation.
+### Chapter Icon Strategy
 
-## Why the Prototype Is Convincing
+Add a small chapter-icon mapping in source code rather than changing generated data in the first iteration.
 
-The prototype is stronger than a mockup because it already demonstrates several non-trivial design properties.
+Recommended approach:
 
-- It has a stable data contract rather than hard-coded screens.
-- It separates ontology, registry, prevalence, and metric payloads cleanly.
-- It supports multiple models and multiple use-case variants.
-- It treats intended use and evidence as first-class dimensions.
-- It supports audience adaptation without duplicating the data model.
-- It includes export, search, drill-down, aggregation, and layout strategies.
-- It already exposes the difference between overview-level safety communication and condition-level inspection.
+- Create a deterministic `chapterIconByConceptId` or `chapterIconByChapterNo` mapping.
+- Use existing text/Unicode-safe labels only if no icon library is added.
+- If adding an icon dependency is acceptable later, use a focused icon library and map each chapter to a medical/body-system icon.
+- Keep the mapping non-authoritative: icons are UI hints, not clinical ontology data.
 
-These are exactly the kinds of properties a paper can discuss as a prototype contribution.
+Do not store icon selections in generated runtime tables unless icons become part of the authored product contract.
 
-## Current Limitations
+### Bubble Packing Strategy
 
-The prototype is still clearly an MVP and should be described honestly as such.
+For chapter sectors, exact geometric circle packing inside arbitrary sectors can become complex. A pragmatic implementation path is:
 
-### Data Limitations
+1. Generate candidate points inside each sector using radial rings.
+2. Sort candidate points from center outward or by a stable sector-local order.
+3. Assign child concepts to candidates.
+4. Derive bubble radii from available local spacing.
+5. Resolve overlaps with a bounded relaxation pass.
+6. Clip or reject bubbles that fall outside the sector boundary.
 
-- All metric values are synthetic.
-- Prevalence is heuristic and rule-generated, not epidemiologically validated.
-- Evidence metadata are simulated.
-- Missingness patterns are synthetic.
-- Intended-use coverage is derived from rules, not from clinical labeling or policy review.
+For the first implementation:
 
-### Product Limitations
+- Keep all bubbles in a chapter sector the same or near-same size.
+- Vary bubble size only if it remains legible and does not weaken metric color readability.
+- If varying bubble sizes are used, map size to a visual variable already in the prototype, such as prevalence score.
+- Do not encode model performance in size, because color already carries metric meaning.
 
-- There is no backend or persistent data service.
-- Adding models still requires manual file handling.
-- There is no version history, approval workflow, or audit trail.
-- There is no user management or role-based access control.
-- There is no monitoring of deployed behavior over time.
+This avoids creating a second metric channel that users may misread.
 
-### Scientific Limitations
+### Level-2 Semicircle Design
 
-- The current scoring scheme is plausible but not validated.
-- The choice of weights and thresholds is heuristic.
-- There is no user study showing that spatial model cards improve understanding or decision quality.
-- There is no comparison against conventional model cards in terms of usability or governance value.
+At level 2, render the selected chapter as a parliament-style semicircle:
 
-### Regulatory and Clinical Limitations
+- One semicircular bowl fills the available atlas area.
+- Each visible code/condition is represented by one equal-size bubble.
+- Bubbles are placed in curved rows from the center outward.
+- All level-2 bubbles should have the same radius unless there is a later explicit design decision to encode another variable.
+- Blocks can still be represented through grouping arcs, separators, or subtle label bands.
+- The selected condition should retain a clear selected state.
+- Search focus should scroll/focus or flash the matching bubble.
 
-- The system does not constitute validated clinical decision support.
-- It does not provide traceable evidence provenance.
-- It does not yet map to a formal regulatory documentation framework.
+The current level-2 worker can still be used if the semicircle placement is computed as pure data from the chapter payload.
 
-## What This Prototype Demonstrates Conceptually
+### Rendering Strategy
 
-For a paper, the most important claim is not "we built a React app." The important claim is that model-card information can be reorganized into a structured, spatial, filterable representation that better matches the complexity of clinical AI deployment.
+Replace or extend `AtlasGrid.jsx` with a shape-aware atlas renderer.
 
-The prototype demonstrates that:
+Recommended path:
 
-- a model card can be ontology-aware,
-- a model card can be context-conditional,
-- model performance and deployment scope can be shown together,
-- safety communication can be embedded into the card itself,
-- one system can support both exploratory overview and focused condition-level documentation.
+1. Keep `AtlasGrid.jsx` temporarily for the current rectangular layout.
+2. Add a new renderer component, for example `AtlasRadial.jsx`.
+3. In `App.jsx`, select renderer based on `viewModel.kind`.
+4. Move shared metric-to-color, tooltip, selection, and legend utilities into reusable helpers if duplication grows.
+5. Render radial sectors and bubbles with SVG because SVG naturally supports:
+   - arcs and sector paths,
+   - circular hit targets,
+   - clipping paths,
+   - scalable viewBox sizing,
+   - accessible labels,
+   - crisp boundaries.
 
-That is the research contribution to foreground.
+CSS grid should not be forced to represent the radial design. It is the current renderer's main constraint.
 
-## Next Steps Toward a Fully Fledged System
+### Interaction Preservation
 
-Turning this prototype into a full system requires work across data, product, governance, and evaluation.
+The following behavior must remain unchanged from the user's perspective:
 
-### 1. Replace synthetic data with real evidence pipelines
+- Changing model, use case, demographic filters, or metric view recolors the visualization.
+- Clicking an atlas-level bubble drills into the corresponding chapter-level view.
+- Clicking a level-2 bubble selects a condition and updates the details panel.
+- Clicking the selected level-2 bubble again returns selection to the chapter context where applicable.
+- Search can navigate to chapters, blocks, and level-2 concepts.
+- Tooltips show concept name, code/concept id, rarity, and active metric summary.
+- Breadcrumbs and back button work as they do now.
+- Full dataset export and per-condition export are unaffected.
 
-The highest-priority step is to move from generated placeholder data to traceable inputs:
+Implementation should preserve current `tile.id` conventions or provide a compatibility helper so search focus and selection do not regress.
 
-- ingest real model evaluation outputs,
-- ingest real evidence metadata,
-- link claims to study protocols, publications, and sites,
-- store provenance for every reported value.
+### Layout Mode Decision
 
-### 2. Add a proper backend and persistent data model
+There are two reasonable product paths:
 
-The current file-based architecture is sufficient for prototyping but not for operations. A production system needs:
+1. Replace `Grouped` and `Prevalence` with the new visual system.
+2. Add a new layout mode, such as `Modelcard`, while keeping `Grouped` and `Prevalence`.
 
-- a persistent database,
-- APIs for model, use-case, and evidence records,
-- versioned storage of metric snapshots,
-- transactional updates rather than manual file replacement.
+Recommended path: add `Modelcard` as a new layout mode first.
 
-### 3. Formalize the schema
+Reasons:
 
-The table contract should be turned into a documented versioned schema with:
+- It preserves the current working prototype during the redesign.
+- It gives a direct comparison between rectangular and model-card-shaped layouts.
+- It reduces risk if radial packing needs iteration.
+- It avoids changing existing user expectations before the new design is verified.
 
-- explicit entity definitions,
-- validation rules,
-- migration strategy,
-- compatibility guarantees across releases.
+Once the new layout is validated, the old modes can be hidden or removed in a later cleanup.
 
-### 4. Build a real authoring workflow
+### Implementation Phases
 
-The admin tool should become a governed workflow rather than a JSON generator:
+#### Phase 1: Shape-Aware View Model
 
-- create and edit model entries in-app,
-- attach evidence sources,
-- approve or reject use-case claims,
-- track who changed what and when,
-- publish reviewed updates to the live atlas.
+- Add a radial layout model for atlas level without changing `DetailsPanel` or data loading.
+- Add a semicircle layout model for level 2 using the existing chapter payload.
+- Preserve concept ids, group ids, labels, and selection ids.
+- Keep all metric lookup logic in the renderer or shared helper, not in the layout algorithm.
 
-### 5. Add evidence provenance and explainability
+Verification:
 
-Every visible claim should be traceable:
+- `npm run validate-data-config`
+- `npm run build`
+- Manual check that existing default rectangular mode still works if retained.
 
-- performance values should link to evaluation runs,
-- evidence grades should decompose into source studies,
-- intended-use decisions should link to policy or review artifacts,
-- warnings and safeguards should cite the rules that triggered them.
+#### Phase 2: SVG Radial Renderer
 
-### 6. Support longitudinal monitoring
+- Build `AtlasRadial` for SVG sector and bubble rendering.
+- Implement responsive sizing through `viewBox` and container measurement.
+- Add hover tooltip behavior equivalent to `AtlasGrid`.
+- Add selected and focused bubble states.
+- Add keyboard focus for interactive bubbles.
+- Reuse or move the existing color legend.
 
-A full system should not only describe a model at one point in time. It should also support:
+Verification:
 
-- time-based snapshots,
-- drift and recalibration tracking,
-- subgroup monitoring,
-- changes in evidence maturity over time,
-- alerts when a previously acceptable region becomes unsafe.
+- Build succeeds.
+- Browser check at desktop and mobile widths.
+- Confirm no blank SVG, clipped content, or overlapping controls.
+- Confirm metric colors match current legend.
 
-### 7. Improve the ontology and concept handling
+#### Phase 3: Atlas-Level Circle
 
-The current ICD-based approach is a strong starting point, but production usage will need:
+- Divide the atlas circle into chapter sectors.
+- Fill each sector with block or condition bubbles.
+- Add chapter icons and labels.
+- Add sector boundaries.
+- Tune bubble size, padding, and label/icon placement.
 
-- clearer handling of multi-morbidity and cross-cutting conditions,
-- support for alternate ontologies or specialty taxonomies,
-- configurable aggregation rules,
-- better treatment of higher-depth categories and inherited metrics.
+Verification:
 
-### 8. Validate the scoring model
+- All 21 chapters are represented.
+- Every rendered bubble maps to an existing concept.
+- Clicking bubbles drills into the expected chapter.
+- Tooltips and color mapping match the current grid behavior.
 
-The scoring model should be empirically reviewed and likely revised:
+#### Phase 4: Level-2 Semicircle
 
-- justify weights and thresholds,
-- compare alternative aggregation strategies,
-- calibrate evidence scoring with domain experts,
-- test whether the overall score is interpretable and useful.
+- Generate equal-size bubble positions for the active chapter.
+- Preserve block grouping with subtle separators or group labels.
+- Keep expensive computation in `level2LayoutWorker.js` if needed.
+- Ensure dense chapters remain responsive.
 
-### 9. Evaluate user experience and decision value
+Verification:
 
-A paper-worthy next phase should include user studies:
+- Dense chapters render without severe overlap.
+- Search focus works for level-2 concepts.
+- Selecting and deselecting a condition preserves current details-panel behavior.
+- Level-2 loading and error states still work.
 
-- compare spatial versus conventional model cards,
-- test clinician understanding,
-- test governance review efficiency,
-- test whether warnings and safeguards are acted on appropriately,
-- evaluate patient-facing comprehension of the lay view.
+#### Phase 5: Polish and Accessibility
 
-### 10. Add governance, security, and compliance features
+- Add accessible names for sectors and bubbles.
+- Ensure focus rings are visible on SVG elements.
+- Review contrast for all metric colors on bubble fills.
+- Tune icons so they identify chapters without covering metric colors.
+- Confirm labels do not overlap key content at common viewport sizes.
+- Verify details panel remains readable alongside the new visualization.
 
-For real-world deployment, the system needs:
+Verification:
 
-- authentication and role-based access control,
-- audit logs,
-- approval workflows,
-- retention and archival policies,
-- alignment with institutional and regulatory documentation requirements.
+- Keyboard tab/enter interaction works for representative bubbles.
+- Tooltip content is reachable by mouse and does not leave viewport.
+- Manual visual check at small laptop, desktop, and mobile widths.
 
-### 11. Integrate with operational systems
+#### Phase 6: Cleanup and Default Selection
 
-The full system should eventually connect to:
+- Decide whether `Modelcard` becomes the default layout mode.
+- Remove obsolete layout code only after the radial renderer is stable.
+- Update documentation to describe the new visual model and any changed mode names.
+- Add focused tests around layout-model generation if a test framework is introduced.
 
-- model registries,
-- MLOps pipelines,
-- evaluation stores,
-- document repositories,
-- possibly EHR-facing deployment governance tools.
+Verification:
 
-### 12. Expand outputs beyond static export
+- `npm run validate-data-config`
+- `npm run build`
+- Manual regression pass for model/use-case/filter/view/search/drill-down/export workflows.
 
-The current JSON and PDF export are useful, but a full system should also support:
+### Files Likely to Change
 
-- persistent shareable links,
-- report templates for review boards,
-- comparison views between model versions,
-- machine-readable policy artifacts,
-- batch exports for portfolio governance.
+Expected implementation files:
 
-## Recommended Positioning for a Paper
+- `src/App.jsx`: route the selected layout mode to the appropriate view model and renderer.
+- `src/components/AtlasGrid.jsx`: either keep as legacy renderer or extract shared behavior.
+- `src/components/AtlasRadial.jsx`: new SVG renderer for circular and semicircular layouts.
+- `src/layout/atlasLayout.js`: add atlas-level radial layout builder.
+- `src/layout/level2Layout.js`: add semicircle layout builder.
+- `src/workers/level2LayoutWorker.js`: support semicircle chapter layout payloads if worker computation remains useful.
+- `src/styles.css`: add radial renderer styling, SVG focus states, responsive layout polish.
+- `src/components/Controls.jsx`: add or rename layout mode option if introducing `Modelcard`.
 
-If this becomes a paper, the prototype is best positioned as:
+Files that should not need source-of-truth changes for the first implementation:
 
-- a design and systems prototype for spatial model cards,
-- a proposal for ontology-grounded model transparency in healthcare AI,
-- an interaction model for combining capability, evidence, and scope,
-- a proof of concept that model cards can become navigable governance interfaces rather than static appendices.
+- `public/data/tables/atlas-base.json`
+- `public/data/tables/prevalence-by-code.json`
+- `public/data/tables/model-registry.json`
+- `public/data/tables/models/*.metrics.json`
+- `src/data/tableDataset.js`
+- `src/components/DetailsPanel.jsx`
 
-The strongest paper narrative is likely:
+If any of these source-of-truth files appear necessary to change, the design decision should be reviewed first.
 
-1. Conventional model cards flatten clinically heterogeneous behavior.
-2. Healthcare AI needs condition-aware, scope-aware transparency.
-3. A spatial model card can provide that by aligning model documentation with a clinical ontology.
-4. This prototype demonstrates the data model, interface logic, and governance affordances needed to make that idea concrete.
+### Risks and Mitigations
 
-## Bottom Line
+- Risk: radial packing creates visual overlap in dense chapters.
+  - Mitigation: start with deterministic equal-size bubbles, cap labels, and rely on tooltips.
 
-The prototype is already a credible proof of concept for a spatial, ontology-aware model card system. Its main innovation is not any one metric or visualization technique in isolation, but the combination of:
+- Risk: chapter icons obscure metric colors.
+  - Mitigation: keep icons small, low-contrast, and outside the densest bubble area where possible.
 
-- ontology-grounded navigation,
-- context-conditional model evaluation,
-- explicit intended-use representation,
-- audience-adaptive explanation,
-- and safety-oriented warnings and safeguards.
+- Risk: users misinterpret bubble size as model quality.
+  - Mitigation: avoid performance-based sizing; if size varies, document it as prevalence or remove size variation.
 
-What it still lacks is the production substrate: real evidence, provenance, governance workflows, persistent infrastructure, and empirical validation. Those gaps define the roadmap from prototype to fully fledged system.
+- Risk: semicircle layouts become unreadable for chapters with many conditions.
+  - Mitigation: equal-size bubbles, scalable SVG, optional zoom/pan later if required.
+
+- Risk: replacing `AtlasGrid` breaks search focus and selection.
+  - Mitigation: preserve stable node ids and implement compatibility helpers for `LV1-*` and `LV2-*` ids.
+
+- Risk: implementation grows into a new visualization system.
+  - Mitigation: keep the data contract unchanged and make the renderer consume the same concept ids and filters.
+
+### Open Design Decisions
+
+- Should atlas-level bubbles represent blocks, top-level conditions, or switch by layout mode?
+- Should chapter sectors be ordered strictly by ICD-11 chapter number or by a model-card-specific grouping?
+- Should bubble size vary by prevalence, remain equal, or only vary in atlas-level sectors?
+- Which icon vocabulary should be used for ICD-11 chapters?
+- Should `Modelcard` be a new layout mode first, or should it replace the current default immediately?
+- How much chapter text should remain visible once icons are introduced?
+
+Recommended initial answers:
+
+- Use blocks for atlas-level grouped layout.
+- Use ICD-11 chapter order.
+- Keep level-2 bubbles equal size.
+- Keep atlas-level bubble size equal in the first pass, then evaluate prevalence sizing.
+- Add `Modelcard` as a new layout mode first.
+- Use short labels plus tooltips rather than long visible chapter names.
+
+### Acceptance Criteria
+
+The redesign should be considered successful when:
+
+- The atlas first impression clearly reads as a model-card-shaped circular overview rather than a rectangular map.
+- Every chapter has an equal-area sector at atlas level.
+- Every chapter sector has a visible icon and concise identity marker.
+- Level 2 uses a semicircular parliament-style bubble layout.
+- Metric color semantics remain unchanged.
+- Existing filters, metric views, search, drill-down, selection, details panel, and exports continue to work.
+- The implementation does not alter generated runtime data contracts.
+- The app builds successfully.
+- Manual visual checks confirm that the layout is not blank, clipped, or incoherently overlapping on common viewport sizes.

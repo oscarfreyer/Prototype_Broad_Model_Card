@@ -69,7 +69,7 @@ function Controls({
             </div>
           </div>
           <p>
-            Level {currentLevel + 1} view | {visibleTileCount} tiles
+            {currentLevel === 0 ? 'Atlas view' : 'Chapter view'} | {visibleTileCount} bubbles
           </p>
         </div>
 
