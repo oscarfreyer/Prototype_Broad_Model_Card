@@ -230,7 +230,7 @@ function rarityLabel(prevalence) {
   if (!Number.isFinite(prevalence)) {
     return 'Unknown';
   }
-  return `${rarityBand(prevalence)} (${prevalence.toFixed(3)})`;
+  return rarityBand(prevalence);
 }
 
 function metricSummary(viewMode, metricRow) {
@@ -557,12 +557,19 @@ function AtlasRadial({
     const rect = event.currentTarget.getBoundingClientRect();
     const position = clampTooltipPosition(rect);
     const summary = metricSummary(viewMode, metricRow);
+    const hasRarityCoverage = Number.isFinite(tile.rarity_coverage_score);
+    const rarityCounts = tile.rarity_counts || null;
     setTooltip({
       x: position.x,
       y: position.y,
       pt: concept.pt,
       conceptId: concept.concept_id,
+      rarityLabel: hasRarityCoverage ? 'Typical rarity' : 'Rarity',
       rarity: rarityLabel(prevalence),
+      rarityCoverage: hasRarityCoverage && rarityCounts
+        ? `${rarityCounts.common} common, ${rarityCounts.uncommon} uncommon, ${rarityCounts.rare} rare`
+        : null,
+      diseaseCount: hasRarityCoverage ? tile.disease_count || 1 : null,
       metricLabel: summary.label,
       metricValue: summary.value
     });
@@ -827,7 +834,12 @@ function AtlasRadial({
         <div className="atlas-tooltip" style={{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }}>
           <div className="atlas-tooltip-title">{tooltip.pt}</div>
           <div className="atlas-tooltip-line">Code: {tooltip.conceptId}</div>
-          <div className="atlas-tooltip-line">Rarity: {tooltip.rarity}</div>
+          {tooltip.rarityCoverage ? (
+            <div className="atlas-tooltip-line">
+              Disease mix ({tooltip.diseaseCount}): {tooltip.rarityCoverage}
+            </div>
+          ) : null}
+          <div className="atlas-tooltip-line">{tooltip.rarityLabel}: {tooltip.rarity}</div>
           <div className="atlas-tooltip-line">{tooltip.metricLabel}: {tooltip.metricValue}</div>
         </div>
       ) : null}

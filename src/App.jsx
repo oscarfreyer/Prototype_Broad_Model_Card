@@ -19,7 +19,7 @@ import {
 } from './layout/level2Layout.js';
 
 const VIEW_MODES = ['Overall', 'Performance', 'Evidence', 'Intended use'];
-const LAYOUT_MODES = ['Modelcard', 'Grouped', 'Prevalence'];
+const LAYOUT_MODES = ['Modelcard', 'Packed modelcard', 'Disease modelcard', 'Grouped', 'Prevalence'];
 const MAX_SEARCH_MATCHES = 80;
 const EMPTY_LEVEL2_MODEL = Object.freeze({
   kind: 'grid',

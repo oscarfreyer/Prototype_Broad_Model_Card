@@ -17,7 +17,7 @@ The implementation currently provides:
 - Use-case selection per model, including multiple use-case variants for a model.
 - Demographic lenses for age, sex, and ethnicity.
 - Four map views: `Overall`, `Performance`, `Evidence`, and `Intended use`.
-- Two layout modes: `Grouped` and `Prevalence`.
+- Five layout modes: `Modelcard`, `Packed modelcard`, `Disease modelcard`, `Grouped`, and `Prevalence`.
 - Search by ICD-11 code, concept id, or partial concept name.
 - Details panel that behaves as a compact condition-specific model card.
 - Patient and expert explanation modes in the details panel.
@@ -121,6 +121,7 @@ src/
   components/
     Controls.jsx                  Header controls, search, breadcrumbs, export
     AtlasGrid.jsx                 Interactive colored tile atlas
+    AtlasRadial.jsx               Circular atlas and semicircular chapter renderer
     DetailsPanel.jsx              Condition-level model card and exports
   data/
     tableDataset.js               Runtime table loading, normalization, rollups
@@ -308,7 +309,11 @@ The atlas has two main visual levels:
 - Level 1 screen: overview across chapters and blocks.
 - Level 2 screen: chapter drill-down showing condition/category tiles within the selected chapter.
 
-The current UI labels this as `Level {currentLevel + 1}`.
+The current UI labels these screens as `Atlas view` and `Chapter view`.
+
+### Modelcard Layouts
+
+`Modelcard` renders a circular atlas with one bubble per ICD block inside 21 equal chapter sectors. `Packed modelcard` uses the same block-level content and chapter sectors, but places bubbles continuously rather than on regular rings. Each top-level disease code is assigned a five-band rarity weight from `1` (very rare) to `5` (very common); subchapter bubble area uses the sum of those weights, while median rarity controls position with common subchapters closer to the center. `Disease modelcard` keeps the circular chapter shape, icons, and labels but renders one bubble for each of the 2,400 top-level disease codes. It uses one fixed bubble size per rarity band across the full atlas, with a visible minimum size and dense clustering around rarity-specific radial targets: rare diseases are smaller and closer to the center, while common diseases are larger and farther out. All three modes use the same semicircular Modelcard layout after chapter drill-down, where bubbles remain equal-sized within a chapter and rarity band controls their common-to-rare position.
 
 ### Grouped Layout
 

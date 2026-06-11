@@ -7,6 +7,22 @@ const MODELCARD_INNER_RADIUS = 108;
 const MODELCARD_OUTER_RADIUS = 390;
 const MODELCARD_BUBBLE_MIN_SCALE = 0.62;
 const MODELCARD_BUBBLE_MAX_SCALE = 0.98;
+const PACKED_MODELCARD_BUBBLE_GAP = 2;
+const DISEASE_MODELCARD_BUBBLE_GAP = 0.3;
+const DISEASE_RARITY_RADII = Object.freeze({
+  1: 3,
+  2: 3.3,
+  3: 3.6,
+  4: 3.9,
+  5: 4.2
+});
+const DISEASE_RARITY_RADIAL_TARGETS = Object.freeze({
+  1: 0.08,
+  2: 0.28,
+  3: 0.5,
+  4: 0.72,
+  5: 0.92
+});
 
 function conceptOrder(concept) {
   if (!concept) {
@@ -31,6 +47,39 @@ export function sortConditionsByPrevalence(a, b) {
     return b.prevalence_score - a.prevalence_score;
   }
   return sortConcepts(a, b);
+}
+
+export function rarityWeightForPrevalence(prevalence) {
+  if (!Number.isFinite(prevalence)) {
+    return 1;
+  }
+  if (prevalence >= 0.6) {
+    return 5;
+  }
+  if (prevalence >= 0.35) {
+    return 4;
+  }
+  if (prevalence >= 0.18) {
+    return 3;
+  }
+  if (prevalence >= 0.08) {
+    return 2;
+  }
+  return 1;
+}
+
+export function rarityBandForPrevalence(prevalence) {
+  const labels = ['Very rare', 'Rare', 'Uncommon', 'Common', 'Very common'];
+  return labels[rarityWeightForPrevalence(prevalence) - 1];
+}
+
+export function sortConditionsByRarityCommonFirst(a, b) {
+  const weightDelta = rarityWeightForPrevalence(b?.prevalence_score)
+    - rarityWeightForPrevalence(a?.prevalence_score);
+  if (weightDelta !== 0) {
+    return weightDelta;
+  }
+  return sortConditionsByPrevalence(a, b);
 }
 
 export function sortConditionsByName(a, b) {
@@ -755,6 +804,508 @@ function buildModelcardAtlasModel(chapterConcepts, blocksByChapterId, conditions
 
   return {
     kind: 'radial-atlas',
+    tiles,
+    nodes: tiles,
+    regions,
+    width: MODELCARD_STAGE_SIZE,
+    height: MODELCARD_STAGE_SIZE,
+    cols: 1,
+    rows: 1,
+    outlines: []
+  };
+}
+
+function median(values) {
+  if (!values.length) {
+    return null;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) {
+    return sorted[middle];
+  }
+  return (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function blockRarityStats(blockConcept, conditionsByBlockId, conceptPrevalenceById) {
+  const conditions = conditionsByBlockId?.[blockConcept.concept_id] || [];
+  const prevalenceValues = conditions.reduce((values, condition) => {
+    const prevalence = prevalenceForConcept(condition, conceptPrevalenceById);
+    if (!Number.isFinite(prevalence)) {
+      return values;
+    }
+    values.push(Math.max(0, prevalence));
+    return values;
+  }, []);
+  const fallback = finitePrevalence(blockConcept, conceptPrevalenceById, 0.01);
+  const typicalPrevalence = median(prevalenceValues) ?? fallback;
+  const rarityCounts = prevalenceValues.reduce(
+    (counts, prevalence) => {
+      const weight = rarityWeightForPrevalence(prevalence);
+      if (weight >= 4) {
+        counts.common += 1;
+      } else if (weight === 3) {
+        counts.uncommon += 1;
+      } else {
+        counts.rare += 1;
+      }
+      return counts;
+    },
+    { common: 0, uncommon: 0, rare: 0 }
+  );
+  return {
+    coverageScore: prevalenceValues.reduce((sum, prevalence) => sum + rarityWeightForPrevalence(prevalence), 0)
+      || rarityWeightForPrevalence(fallback),
+    count: prevalenceValues.length || 1,
+    typicalPrevalence,
+    typicalWeight: rarityWeightForPrevalence(typicalPrevalence),
+    typicalBand: rarityBandForPrevalence(typicalPrevalence),
+    rarityCounts
+  };
+}
+
+function packVariableRadiusSector(startAngle, endAngle, items, radiusById, preferredRadiusById, seedOffset) {
+  if (!items.length) {
+    return [];
+  }
+
+  const radiusScales = [1, 0.96, 0.92, 0.88, 0.84, 0.8, 0.76, 0.72, 0.68, 0.64, 0.6];
+
+  for (let scaleIndex = 0; scaleIndex < radiusScales.length; scaleIndex += 1) {
+    const radiusScale = radiusScales[scaleIndex];
+    const placed = [];
+    const maximumRadius = Math.max(...items.map((item) => radiusById.get(item.concept_id) * radiusScale));
+    const cellSize = maximumRadius * 2 + PACKED_MODELCARD_BUBBLE_GAP;
+    const grid = new Map();
+    const gridKey = (x, y) => `${x}:${y}`;
+    let failed = false;
+
+    for (let itemIndex = 0; itemIndex < items.length; itemIndex += 1) {
+      const item = items[itemIndex];
+      const bubbleRadius = radiusById.get(item.concept_id) * radiusScale;
+      const clearance = bubbleRadius + PACKED_MODELCARD_BUBBLE_GAP / 2;
+      const innerRadius = MODELCARD_INNER_RADIUS + clearance;
+      const outerRadius = MODELCARD_OUTER_RADIUS - clearance;
+      const candidateLimit = 7000;
+      let bestCandidate = null;
+      let bestScore = Number.POSITIVE_INFINITY;
+      const preferredRadius = preferredRadiusById.get(item.concept_id);
+      const radialSpan = Math.max(1, outerRadius - innerRadius);
+
+      for (let candidateIndex = 1; candidateIndex <= candidateLimit; candidateIndex += 1) {
+        const sequenceIndex = candidateIndex + seedOffset + itemIndex * 211;
+        const radius = Math.sqrt(
+          innerRadius ** 2 + halton(sequenceIndex, 2) * (outerRadius ** 2 - innerRadius ** 2)
+        );
+        const angularMargin = Math.asin(Math.min(0.96, clearance / radius));
+        const usableStart = startAngle + angularMargin;
+        const usableEnd = endAngle - angularMargin;
+        if (usableEnd <= usableStart) {
+          continue;
+        }
+
+        const angle = usableStart + halton(sequenceIndex, 3) * (usableEnd - usableStart);
+        const point = polarPoint(radius, angle);
+        let minimumClearance = Number.POSITIVE_INFINITY;
+        let collides = false;
+
+        const cellX = Math.floor(point.x / cellSize);
+        const cellY = Math.floor(point.y / cellSize);
+        for (let offsetX = -1; offsetX <= 1 && !collides; offsetX += 1) {
+          for (let offsetY = -1; offsetY <= 1 && !collides; offsetY += 1) {
+            const candidates = grid.get(gridKey(cellX + offsetX, cellY + offsetY)) || [];
+            for (let placedIndex = 0; placedIndex < candidates.length; placedIndex += 1) {
+              const other = candidates[placedIndex];
+              const gap = Math.hypot(point.x - other.x, point.y - other.y)
+                - bubbleRadius
+                - other.r
+                - PACKED_MODELCARD_BUBBLE_GAP;
+              minimumClearance = Math.min(minimumClearance, gap);
+              if (gap < 0) {
+                collides = true;
+                break;
+              }
+            }
+          }
+        }
+
+        if (collides) {
+          continue;
+        }
+
+        const normalizedTargetDistance = Math.abs(radius - preferredRadius) / radialSpan;
+        const clearanceBonus = Number.isFinite(minimumClearance)
+          ? Math.min(0.03, minimumClearance / radialSpan / 20)
+          : 0.03;
+        const score = normalizedTargetDistance - clearanceBonus;
+        if (score < bestScore) {
+          bestScore = score;
+          bestCandidate = { ...point, angle, radius, r: bubbleRadius };
+        }
+
+        if (candidateIndex >= 1200 && bestCandidate) {
+          break;
+        }
+      }
+
+      if (!bestCandidate) {
+        failed = true;
+        break;
+      }
+      const placement = { ...bestCandidate, item };
+      placed.push(placement);
+      const cellX = Math.floor(placement.x / cellSize);
+      const cellY = Math.floor(placement.y / cellSize);
+      const key = gridKey(cellX, cellY);
+      const cell = grid.get(key) || [];
+      cell.push(placement);
+      grid.set(key, cell);
+    }
+
+    if (!failed) {
+      return placed;
+    }
+  }
+
+  return null;
+}
+
+function buildPackedModelcardAtlasModel(chapterConcepts, blocksByChapterId, conditionsByBlockId, conceptPrevalenceById) {
+  const chapterCount = Math.max(1, chapterConcepts.length);
+  const sectorAngle = (Math.PI * 2) / chapterCount;
+  const sectorArea = (sectorAngle / 2) * (MODELCARD_OUTER_RADIUS ** 2 - MODELCARD_INNER_RADIUS ** 2);
+  const regions = [];
+  const tiles = [];
+
+  chapterConcepts.forEach((chapterConcept, chapterIndex) => {
+    const startAngle = chapterIndex * sectorAngle;
+    const endAngle = startAngle + sectorAngle;
+    const midAngle = startAngle + sectorAngle / 2;
+    const markerPoint = polarPoint(MODELCARD_OUTER_RADIUS + 20, midAngle);
+    const blocks = [...(blocksByChapterId[chapterConcept.concept_id] || [])]
+      .map((blockConcept) => {
+        const rarityStats = blockRarityStats(blockConcept, conditionsByBlockId, conceptPrevalenceById);
+        return {
+          blockConcept,
+          coverageScore: rarityStats.coverageScore,
+          diseaseCount: rarityStats.count,
+          typicalPrevalence: rarityStats.typicalPrevalence,
+          typicalWeight: rarityStats.typicalWeight,
+          typicalBand: rarityStats.typicalBand,
+          rarityCounts: rarityStats.rarityCounts
+        };
+      })
+      .sort((a, b) => b.typicalWeight - a.typicalWeight
+        || b.coverageScore - a.coverageScore
+        || sortConcepts(a.blockConcept, b.blockConcept));
+    const maximumCoverage = Math.max(1, ...blocks.map((entry) => entry.coverageScore));
+    const radiusWeights = blocks.map((entry) => 0.42 + 0.58 * Math.sqrt(entry.coverageScore / maximumCoverage));
+    const weightArea = radiusWeights.reduce((sum, weight) => sum + Math.PI * weight ** 2, 0);
+    const baseScale = Math.min(34, Math.sqrt((sectorArea * 0.48) / Math.max(weightArea, 1)));
+    const radiusById = new Map(
+      blocks.map((entry, index) => [entry.blockConcept.concept_id, Math.max(5, radiusWeights[index] * baseScale)])
+    );
+    const preferredRadiusById = new Map(
+      blocks.map((entry) => {
+        const commonness = (entry.typicalWeight - 1) / 4;
+        const preferredRadius = MODELCARD_OUTER_RADIUS - 42
+          - commonness * (MODELCARD_OUTER_RADIUS - MODELCARD_INNER_RADIUS - 84);
+        return [entry.blockConcept.concept_id, preferredRadius];
+      })
+    );
+
+    regions.push({
+      id: `REGION-${chapterConcept.concept_id}`,
+      concept_id: chapterConcept.concept_id,
+      label: buildHeadingLabel(chapterConcept.pt, { stripLeadingChapterNumber: true }),
+      short_label: chapterShortLabel(chapterConcept),
+      label_full: chapterConcept.pt,
+      chapter_no: String(chapterConcept.chapter_no || '').padStart(2, '0'),
+      icon: chapterIconKey(chapterConcept),
+      startAngle,
+      endAngle,
+      innerRadius: MODELCARD_INNER_RADIUS,
+      outerRadius: MODELCARD_OUTER_RADIUS,
+      markerX: markerPoint.x,
+      markerY: markerPoint.y,
+      textRadius: MODELCARD_OUTER_RADIUS + 70
+    });
+
+    const packed = packVariableRadiusSector(
+      startAngle,
+      endAngle,
+      blocks.map((entry) => entry.blockConcept),
+      radiusById,
+      preferredRadiusById,
+      401 * (chapterIndex + 1)
+    );
+    if (!packed) {
+      throw new Error(`Unable to pack prevalence-weighted modelcard chapter ${chapterConcept.concept_id}`);
+    }
+
+    const rarityByBlockId = new Map(blocks.map((entry) => [entry.blockConcept.concept_id, entry]));
+    packed.forEach(({ item: blockConcept, x, y, r, radius, angle }) => {
+      const rarityStats = rarityByBlockId.get(blockConcept.concept_id);
+      tiles.push({
+        level: 0,
+        x,
+        y,
+        r,
+        concept_id: blockConcept.concept_id,
+        chapter: chapterConcept.chapter ?? chapterConcept.specialty,
+        specialty: chapterConcept.specialty,
+        isEmpty: false,
+        placeholder: false,
+        id: `LV1-${blockConcept.concept_id}`,
+        zoom_chapter_id: chapterConcept.concept_id,
+        frame_group_id: chapterConcept.concept_id,
+        frame_kind: 'chapter',
+        group_label: buildHeadingLabel(chapterConcept.pt, { stripLeadingChapterNumber: true }),
+        cell_label: '',
+        cell_label_full: '',
+        prevalence: rarityStats.typicalPrevalence,
+        rarity_band: rarityStats.typicalBand,
+        rarity_weight: rarityStats.typicalWeight,
+        rarity_coverage_score: rarityStats.coverageScore,
+        disease_count: rarityStats.diseaseCount,
+        rarity_counts: rarityStats.rarityCounts,
+        packed_radius: radius,
+        packed_angle: angle
+      });
+    });
+  });
+
+  return {
+    kind: 'radial-atlas',
+    rarityLayout: 'packed-subchapters',
+    tiles,
+    nodes: tiles,
+    regions,
+    width: MODELCARD_STAGE_SIZE,
+    height: MODELCARD_STAGE_SIZE,
+    cols: 1,
+    rows: 1,
+    outlines: []
+  };
+}
+
+function halton(index, base) {
+  let fraction = 1;
+  let result = 0;
+  let value = index;
+
+  while (value > 0) {
+    fraction /= base;
+    result += fraction * (value % base);
+    value = Math.floor(value / base);
+  }
+
+  return result;
+}
+
+function diseaseSectorCandidates(startAngle, endAngle, bubbleRadius, rarityWeight) {
+  const clearance = bubbleRadius + DISEASE_MODELCARD_BUBBLE_GAP / 2;
+  const innerRadius = MODELCARD_INNER_RADIUS + clearance;
+  const outerRadius = MODELCARD_OUTER_RADIUS - clearance;
+  const midAngle = startAngle + (endAngle - startAngle) / 2;
+  const radialSpan = outerRadius - innerRadius;
+  const preferredRadius = innerRadius + DISEASE_RARITY_RADIAL_TARGETS[rarityWeight] * radialSpan;
+  const candidates = [];
+  const radialStep = 1.7;
+  const arcStep = 1.7;
+
+  for (let radius = innerRadius; radius <= outerRadius; radius += radialStep) {
+    const angularMargin = Math.asin(Math.min(0.96, clearance / radius));
+    const usableStart = startAngle + angularMargin;
+    const usableEnd = endAngle - angularMargin;
+    if (usableEnd <= usableStart) {
+      continue;
+    }
+
+    const angleStep = arcStep / radius;
+    const rowIndex = Math.round((radius - innerRadius) / radialStep);
+    const stagger = rowIndex % 2 ? angleStep / 2 : 0;
+    for (let angle = usableStart + stagger; angle <= usableEnd; angle += angleStep) {
+      const point = polarPoint(radius, angle);
+      const radialDistance = Math.abs(radius - preferredRadius);
+      const centerDistance = Math.abs(angle - midAngle) * radius;
+      candidates.push({
+        ...point,
+        angle,
+        radius,
+        score: radialDistance + centerDistance * 0.08
+      });
+    }
+  }
+
+  candidates.sort((a, b) => a.score - b.score
+    || a.radius - b.radius
+    || Math.abs(a.angle - midAngle) - Math.abs(b.angle - midAngle)
+    || a.angle - b.angle);
+  return candidates;
+}
+
+function packDiseaseRaritySector(startAngle, endAngle, items) {
+  if (!items.length) {
+    return [];
+  }
+
+  const maximumRadius = DISEASE_RARITY_RADII[5];
+  const cellSize = maximumRadius * 2 + DISEASE_MODELCARD_BUBBLE_GAP;
+  const grid = new Map();
+  const gridKey = (x, y) => `${x}:${y}`;
+  const candidatesByWeight = new Map();
+  const candidateIndexByWeight = new Map();
+  const placed = [];
+
+  const collides = (candidate, bubbleRadius) => {
+    const cellX = Math.floor(candidate.x / cellSize);
+    const cellY = Math.floor(candidate.y / cellSize);
+    for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+      for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
+        const neighbors = grid.get(gridKey(cellX + offsetX, cellY + offsetY)) || [];
+        for (let index = 0; index < neighbors.length; index += 1) {
+          const neighbor = neighbors[index];
+          const minimumDistance = bubbleRadius + neighbor.r + DISEASE_MODELCARD_BUBBLE_GAP;
+          if (Math.hypot(candidate.x - neighbor.x, candidate.y - neighbor.y) < minimumDistance) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+
+  for (let itemIndex = 0; itemIndex < items.length; itemIndex += 1) {
+    const item = items[itemIndex];
+    const rarityWeight = item.rarityWeight;
+    const bubbleRadius = DISEASE_RARITY_RADII[rarityWeight];
+    if (!candidatesByWeight.has(rarityWeight)) {
+      candidatesByWeight.set(
+        rarityWeight,
+        diseaseSectorCandidates(startAngle, endAngle, bubbleRadius, rarityWeight)
+      );
+      candidateIndexByWeight.set(rarityWeight, 0);
+    }
+
+    const candidates = candidatesByWeight.get(rarityWeight);
+    let candidateIndex = candidateIndexByWeight.get(rarityWeight);
+    let selected = null;
+    while (candidateIndex < candidates.length) {
+      const candidate = candidates[candidateIndex];
+      candidateIndex += 1;
+      if (!collides(candidate, bubbleRadius)) {
+        selected = candidate;
+        break;
+      }
+    }
+    candidateIndexByWeight.set(rarityWeight, candidateIndex);
+
+    if (!selected) {
+      return null;
+    }
+
+    const placement = { ...selected, item, r: bubbleRadius };
+    placed.push(placement);
+    const cellX = Math.floor(placement.x / cellSize);
+    const cellY = Math.floor(placement.y / cellSize);
+    const key = gridKey(cellX, cellY);
+    const cell = grid.get(key) || [];
+    cell.push(placement);
+    grid.set(key, cell);
+  }
+
+  return placed;
+}
+
+function buildDiseaseModelcardAtlasModel(
+  chapterConcepts,
+  blocksByChapterId,
+  conditionsByBlockId,
+  conceptsById,
+  conceptPrevalenceById
+) {
+  const chapterCount = Math.max(1, chapterConcepts.length);
+  const sectorAngle = (Math.PI * 2) / chapterCount;
+  const regions = [];
+  const tiles = [];
+
+  chapterConcepts.forEach((chapterConcept, chapterIndex) => {
+    const startAngle = chapterIndex * sectorAngle;
+    const endAngle = startAngle + sectorAngle;
+    const midAngle = startAngle + sectorAngle / 2;
+    const markerPoint = polarPoint(MODELCARD_OUTER_RADIUS + 20, midAngle);
+    const conditions = (blocksByChapterId[chapterConcept.concept_id] || [])
+      .flatMap((blockConcept) => conditionsByBlockId[blockConcept.concept_id] || [])
+      .map((condition) => {
+        const prevalence = finitePrevalence(condition, conceptPrevalenceById);
+        return {
+          condition,
+          prevalence,
+          rarityWeight: rarityWeightForPrevalence(prevalence),
+          rarityBand: rarityBandForPrevalence(prevalence)
+        };
+      })
+      .sort((a, b) => a.rarityWeight - b.rarityWeight
+        || a.prevalence - b.prevalence
+        || sortConcepts(a.condition, b.condition));
+
+    regions.push({
+      id: `REGION-${chapterConcept.concept_id}`,
+      concept_id: chapterConcept.concept_id,
+      label: buildHeadingLabel(chapterConcept.pt, { stripLeadingChapterNumber: true }),
+      short_label: chapterShortLabel(chapterConcept),
+      label_full: chapterConcept.pt,
+      chapter_no: String(chapterConcept.chapter_no || '').padStart(2, '0'),
+      icon: chapterIconKey(chapterConcept),
+      startAngle,
+      endAngle,
+      innerRadius: MODELCARD_INNER_RADIUS,
+      outerRadius: MODELCARD_OUTER_RADIUS,
+      markerX: markerPoint.x,
+      markerY: markerPoint.y,
+      textRadius: MODELCARD_OUTER_RADIUS + 70
+    });
+
+    const packed = packDiseaseRaritySector(startAngle, endAngle, conditions);
+    if (!packed) {
+      throw new Error(`Unable to pack disease modelcard chapter ${chapterConcept.concept_id}`);
+    }
+
+    conditions.forEach((rarity, conditionIndex) => {
+      const condition = rarity.condition;
+      const seat = packed[conditionIndex];
+      const blockConcept = condition.parent_id ? conceptsById[condition.parent_id] : null;
+      tiles.push({
+        level: 0,
+        x: seat.x,
+        y: seat.y,
+        r: seat.r,
+        concept_id: condition.concept_id,
+        chapter: chapterConcept.chapter ?? chapterConcept.specialty,
+        specialty: chapterConcept.specialty,
+        isEmpty: false,
+        placeholder: false,
+        id: `LV1-${condition.concept_id}`,
+        zoom_chapter_id: chapterConcept.concept_id,
+        frame_group_id: chapterConcept.concept_id,
+        frame_kind: 'chapter',
+        group_label: buildHeadingLabel(chapterConcept.pt, { stripLeadingChapterNumber: true }),
+        cell_label: '',
+        cell_label_full: '',
+        block_id: blockConcept?.concept_id || condition.parent_id || null,
+        prevalence: rarity.prevalence,
+        rarity_band: rarity.rarityBand,
+        rarity_weight: rarity.rarityWeight,
+        packed_radius: seat.radius,
+        packed_angle: seat.angle
+      });
+    });
+  });
+
+  return {
+    kind: 'radial-atlas',
+    rarityLayout: 'disease-rarity',
     tiles,
     nodes: tiles,
     regions,
@@ -1776,6 +2327,25 @@ export function buildLevelOneModel(
   layoutMode,
   conceptPrevalenceById
 ) {
+  if (layoutMode === 'Packed modelcard') {
+    return buildPackedModelcardAtlasModel(
+      chapterConcepts,
+      blocksByChapterId,
+      conditionsByBlockId,
+      conceptPrevalenceById
+    );
+  }
+
+  if (layoutMode === 'Disease modelcard') {
+    return buildDiseaseModelcardAtlasModel(
+      chapterConcepts,
+      blocksByChapterId,
+      conditionsByBlockId,
+      conceptsById,
+      conceptPrevalenceById
+    );
+  }
+
   if (layoutMode === 'Modelcard') {
     return buildModelcardAtlasModel(chapterConcepts, blocksByChapterId, conditionsByBlockId, conceptPrevalenceById);
   }

@@ -2,8 +2,11 @@ import {
   buildHeadingLabel,
   layoutRunsBalanced,
   layoutRunsByRadialSectors,
+  rarityBandForPrevalence,
+  rarityWeightForPrevalence,
   redistributePlacementsByCenter,
   sortConditionsByPrevalence,
+  sortConditionsByRarityCommonFirst,
   sortRunsByAveragePrevalence
 } from './atlasLayout.js';
 
@@ -87,7 +90,7 @@ function mergeSmallSubchapters(blocks, totalItems, chapterId) {
       id: block.concept_id,
       label: buildHeadingLabel(block.pt),
       labelFull: block.pt,
-      items: [...(block.items || [])].sort(sortConditionsByPrevalence),
+      items: [...(block.items || [])].sort(sortConditionsByRarityCommonFirst),
       sourceBlockIds: [block.concept_id]
     }))
     .filter((run) => run.items.length > 0);
@@ -104,7 +107,7 @@ function mergeSmallSubchapters(blocks, totalItems, chapterId) {
       id: `OTHER-${chapterId}`,
       label: 'Other',
       labelFull: 'Other subchapters',
-      items: merged.flatMap((run) => run.items).sort(sortConditionsByPrevalence),
+      items: merged.flatMap((run) => run.items).sort(sortConditionsByRarityCommonFirst),
       sourceBlockIds: merged.flatMap((run) => run.sourceBlockIds)
     }
   ];
@@ -330,7 +333,9 @@ function buildModelcardLevel2Model({
         group_label: run.label || null,
         packed_radius: seat.radius,
         packed_angle: seat.angle,
-        prevalence_score: item?.prevalence_score
+        prevalence_score: item?.prevalence_score,
+        rarity_band: rarityBandForPrevalence(item?.prevalence_score),
+        rarity_weight: rarityWeightForPrevalence(item?.prevalence_score)
       });
     });
   });
@@ -410,7 +415,7 @@ export function buildLevel2ModelFromPayload(payload) {
     cols = Math.max(1, layout.cols);
     rows = Math.max(1, layout.rows);
   } else {
-    if (layoutMode === 'Modelcard') {
+    if (layoutMode === 'Modelcard' || layoutMode === 'Packed modelcard' || layoutMode === 'Disease modelcard') {
       return buildModelcardLevel2Model({
         chapterId,
         chapterNo,
