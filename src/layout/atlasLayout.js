@@ -7,21 +7,21 @@ const MODELCARD_INNER_RADIUS = 108;
 const MODELCARD_OUTER_RADIUS = 390;
 const MODELCARD_BUBBLE_MIN_SCALE = 0.62;
 const MODELCARD_BUBBLE_MAX_SCALE = 0.98;
-const PACKED_MODELCARD_BUBBLE_GAP = 2;
-const DISEASE_MODELCARD_BUBBLE_GAP = 0.3;
-const DISEASE_RARITY_RADII = Object.freeze({
-  1: 3,
-  2: 3.3,
-  3: 3.6,
-  4: 3.9,
-  5: 4.2
+const PACKED_MODELCARD_BUBBLE_GAP = 0.8;
+const PACKED_MODELCARD_RADII = Object.freeze({
+  1: 6,
+  2: 8,
+  3: 10,
+  4: 12,
+  5: 14
 });
-const DISEASE_RARITY_RADIAL_TARGETS = Object.freeze({
-  1: 0.08,
-  2: 0.28,
-  3: 0.5,
-  4: 0.72,
-  5: 0.92
+const DISEASE_MODELCARD_BUBBLE_GAP = 0.2;
+const DISEASE_RARITY_RADII = Object.freeze({
+  1: 2.7,
+  2: 3.2,
+  3: 3.7,
+  4: 4.2,
+  5: 5
 });
 
 function conceptOrder(concept) {
@@ -854,8 +854,11 @@ function blockRarityStats(blockConcept, conditionsByBlockId, conceptPrevalenceBy
     { common: 0, uncommon: 0, rare: 0 }
   );
   return {
-    coverageScore: prevalenceValues.reduce((sum, prevalence) => sum + rarityWeightForPrevalence(prevalence), 0)
+    rarityWeightSum: prevalenceValues.reduce((sum, prevalence) => sum + rarityWeightForPrevalence(prevalence), 0)
       || rarityWeightForPrevalence(fallback),
+    averageRarityWeight: prevalenceValues.length
+      ? prevalenceValues.reduce((sum, prevalence) => sum + rarityWeightForPrevalence(prevalence), 0) / prevalenceValues.length
+      : rarityWeightForPrevalence(fallback),
     count: prevalenceValues.length || 1,
     typicalPrevalence,
     typicalWeight: rarityWeightForPrevalence(typicalPrevalence),
@@ -864,118 +867,154 @@ function blockRarityStats(blockConcept, conditionsByBlockId, conceptPrevalenceBy
   };
 }
 
-function packVariableRadiusSector(startAngle, endAngle, items, radiusById, preferredRadiusById, seedOffset) {
+function packCompactRadialRows(startAngle, endAngle, items, radiusForItem, idForItem, gap) {
   if (!items.length) {
     return [];
   }
 
-  const radiusScales = [1, 0.96, 0.92, 0.88, 0.84, 0.8, 0.76, 0.72, 0.68, 0.64, 0.6];
+  const entries = items
+    .map((item) => ({ item, r: radiusForItem(item) }))
+    .sort((a, b) => a.r - b.r
+      || stableConceptHash(idForItem(a.item)) - stableConceptHash(idForItem(b.item)));
+  const maximumBubbleRadius = Math.max(...entries.map((entry) => entry.r));
+  const cellSize = maximumBubbleRadius * 2 + gap;
+  const midAngle = startAngle + (endAngle - startAngle) / 2;
+  const radialStep = 1.5;
+  const arcStep = 1.5;
+  const attemptCount = Math.min(12, Math.max(1, entries.length));
+  let best = null;
 
-  for (let scaleIndex = 0; scaleIndex < radiusScales.length; scaleIndex += 1) {
-    const radiusScale = radiusScales[scaleIndex];
-    const placed = [];
-    const maximumRadius = Math.max(...items.map((item) => radiusById.get(item.concept_id) * radiusScale));
-    const cellSize = maximumRadius * 2 + PACKED_MODELCARD_BUBBLE_GAP;
+  for (let attempt = 0; attempt < attemptCount; attempt += 1) {
+    const orderedEntries = [];
+    const sizeGroups = new Map();
+    entries.forEach((entry) => {
+      const group = sizeGroups.get(entry.r) || [];
+      group.push(entry);
+      sizeGroups.set(entry.r, group);
+    });
+    [...sizeGroups.keys()].sort((a, b) => a - b).forEach((radius) => {
+      const group = sizeGroups.get(radius);
+      const offset = group.length ? Math.floor((attempt * group.length) / attemptCount) : 0;
+      orderedEntries.push(...group.slice(offset), ...group.slice(0, offset));
+    });
     const grid = new Map();
     const gridKey = (x, y) => `${x}:${y}`;
+    const placed = [];
     let failed = false;
 
-    for (let itemIndex = 0; itemIndex < items.length; itemIndex += 1) {
-      const item = items[itemIndex];
-      const bubbleRadius = radiusById.get(item.concept_id) * radiusScale;
-      const clearance = bubbleRadius + PACKED_MODELCARD_BUBBLE_GAP / 2;
-      const innerRadius = MODELCARD_INNER_RADIUS + clearance;
-      const outerRadius = MODELCARD_OUTER_RADIUS - clearance;
-      const candidateLimit = 7000;
-      let bestCandidate = null;
-      let bestScore = Number.POSITIVE_INFINITY;
-      const preferredRadius = preferredRadiusById.get(item.concept_id);
-      const radialSpan = Math.max(1, outerRadius - innerRadius);
-
-      for (let candidateIndex = 1; candidateIndex <= candidateLimit; candidateIndex += 1) {
-        const sequenceIndex = candidateIndex + seedOffset + itemIndex * 211;
-        const radius = Math.sqrt(
-          innerRadius ** 2 + halton(sequenceIndex, 2) * (outerRadius ** 2 - innerRadius ** 2)
-        );
-        const angularMargin = Math.asin(Math.min(0.96, clearance / radius));
-        const usableStart = startAngle + angularMargin;
-        const usableEnd = endAngle - angularMargin;
-        if (usableEnd <= usableStart) {
-          continue;
-        }
-
-        const angle = usableStart + halton(sequenceIndex, 3) * (usableEnd - usableStart);
-        const point = polarPoint(radius, angle);
-        let minimumClearance = Number.POSITIVE_INFINITY;
-        let collides = false;
-
-        const cellX = Math.floor(point.x / cellSize);
-        const cellY = Math.floor(point.y / cellSize);
-        for (let offsetX = -1; offsetX <= 1 && !collides; offsetX += 1) {
-          for (let offsetY = -1; offsetY <= 1 && !collides; offsetY += 1) {
-            const candidates = grid.get(gridKey(cellX + offsetX, cellY + offsetY)) || [];
-            for (let placedIndex = 0; placedIndex < candidates.length; placedIndex += 1) {
-              const other = candidates[placedIndex];
-              const gap = Math.hypot(point.x - other.x, point.y - other.y)
-                - bubbleRadius
-                - other.r
-                - PACKED_MODELCARD_BUBBLE_GAP;
-              minimumClearance = Math.min(minimumClearance, gap);
-              if (gap < 0) {
-                collides = true;
-                break;
-              }
+    const collides = (candidate, bubbleRadius) => {
+      const cellX = Math.floor(candidate.x / cellSize);
+      const cellY = Math.floor(candidate.y / cellSize);
+      for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+        for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
+          const neighbors = grid.get(gridKey(cellX + offsetX, cellY + offsetY)) || [];
+          for (let index = 0; index < neighbors.length; index += 1) {
+            const neighbor = neighbors[index];
+            if (Math.hypot(candidate.x - neighbor.x, candidate.y - neighbor.y) < bubbleRadius + neighbor.r + gap) {
+              return true;
             }
           }
         }
+      }
+      return false;
+    };
 
-        if (collides) {
-          continue;
-        }
+    for (let itemIndex = 0; itemIndex < orderedEntries.length; itemIndex += 1) {
+      const entry = orderedEntries[itemIndex];
+      const innerRadius = MODELCARD_INNER_RADIUS + entry.r + gap / 2;
+      const outerRadius = MODELCARD_OUTER_RADIUS - entry.r - gap / 2;
+      let selected = null;
 
-        const normalizedTargetDistance = Math.abs(radius - preferredRadius) / radialSpan;
-        const clearanceBonus = Number.isFinite(minimumClearance)
-          ? Math.min(0.03, minimumClearance / radialSpan / 20)
-          : 0.03;
-        const score = normalizedTargetDistance - clearanceBonus;
-        if (score < bestScore) {
-          bestScore = score;
-          bestCandidate = { ...point, angle, radius, r: bubbleRadius };
-        }
+      for (let radius = innerRadius; radius <= outerRadius && !selected; radius += radialStep) {
+        const angularMargin = Math.asin(Math.min(0.96, (entry.r + gap / 2) / radius));
+        const minimumAngle = startAngle + angularMargin;
+        const maximumAngle = endAngle - angularMargin;
+        const angleStep = arcStep / radius;
+        const maximumOffset = Math.floor((maximumAngle - minimumAngle) / (2 * angleStep));
 
-        if (candidateIndex >= 1200 && bestCandidate) {
-          break;
+        for (let angleOffset = 0; angleOffset <= maximumOffset && !selected; angleOffset += 1) {
+          const angles = angleOffset === 0
+            ? [midAngle]
+            : [midAngle - angleOffset * angleStep, midAngle + angleOffset * angleStep];
+          for (let angleIndex = 0; angleIndex < angles.length; angleIndex += 1) {
+            const angle = angles[angleIndex];
+            if (angle < minimumAngle || angle > maximumAngle) {
+              continue;
+            }
+            const point = polarPoint(radius, angle);
+            if (!collides(point, entry.r)) {
+              selected = { ...point, angle, radius, r: entry.r, item: entry.item };
+              break;
+            }
+          }
         }
       }
 
-      if (!bestCandidate) {
+      if (!selected) {
         failed = true;
         break;
       }
-      const placement = { ...bestCandidate, item };
-      placed.push(placement);
-      const cellX = Math.floor(placement.x / cellSize);
-      const cellY = Math.floor(placement.y / cellSize);
+
+      placed.push(selected);
+      const cellX = Math.floor(selected.x / cellSize);
+      const cellY = Math.floor(selected.y / cellSize);
       const key = gridKey(cellX, cellY);
       const cell = grid.get(key) || [];
-      cell.push(placement);
+      cell.push(selected);
       grid.set(key, cell);
     }
 
     if (!failed) {
-      return placed;
+      const occupiedRadius = Math.max(...placed.map((entry) => entry.radius + entry.r));
+      if (!best || occupiedRadius < best.occupiedRadius) {
+        best = { occupiedRadius, placed };
+      }
     }
   }
 
-  return null;
+  if (!best) {
+    return null;
+  }
+
+  const placedById = new Map(best.placed.map((entry) => [idForItem(entry.item), entry]));
+  return items.map((item) => placedById.get(idForItem(item)));
 }
 
 function buildPackedModelcardAtlasModel(chapterConcepts, blocksByChapterId, conditionsByBlockId, conceptPrevalenceById) {
   const chapterCount = Math.max(1, chapterConcepts.length);
   const sectorAngle = (Math.PI * 2) / chapterCount;
-  const sectorArea = (sectorAngle / 2) * (MODELCARD_OUTER_RADIUS ** 2 - MODELCARD_INNER_RADIUS ** 2);
   const regions = [];
   const tiles = [];
+  const rawBlockStats = chapterConcepts.flatMap((chapterConcept) =>
+    (blocksByChapterId[chapterConcept.concept_id] || []).map((blockConcept) => ({
+      chapterConcept,
+      blockConcept,
+      ...blockRarityStats(blockConcept, conditionsByBlockId, conceptPrevalenceById)
+    }))
+  );
+  const maximumDiseaseCount = Math.max(1, ...rawBlockStats.map((entry) => entry.count));
+  const allBlockStats = rawBlockStats.map((entry) => {
+    const rarityComponent = Math.max(0, Math.min(1, (entry.averageRarityWeight - 1) / 4));
+    const countComponent = Math.log1p(entry.count) / Math.log1p(maximumDiseaseCount);
+    return {
+      ...entry,
+      diseaseMixScore: rarityComponent * 0.82 + countComponent * 0.18
+    };
+  });
+  const sortedDiseaseMixScores = allBlockStats
+    .map((entry) => entry.diseaseMixScore)
+    .sort((a, b) => a - b);
+  const diseaseMixThresholds = [0.2, 0.4, 0.6, 0.8].map((quantile) =>
+    sortedDiseaseMixScores[Math.min(
+      sortedDiseaseMixScores.length - 1,
+      Math.max(0, Math.ceil(sortedDiseaseMixScores.length * quantile) - 1)
+    )]
+  );
+  const diseaseMixBand = (score) => {
+    const thresholdIndex = diseaseMixThresholds.findIndex((threshold) => score <= threshold);
+    return thresholdIndex === -1 ? 5 : thresholdIndex + 1;
+  };
+  const statsByBlockId = new Map(allBlockStats.map((entry) => [entry.blockConcept.concept_id, entry]));
 
   chapterConcepts.forEach((chapterConcept, chapterIndex) => {
     const startAngle = chapterIndex * sectorAngle;
@@ -984,10 +1023,11 @@ function buildPackedModelcardAtlasModel(chapterConcepts, blocksByChapterId, cond
     const markerPoint = polarPoint(MODELCARD_OUTER_RADIUS + 20, midAngle);
     const blocks = [...(blocksByChapterId[chapterConcept.concept_id] || [])]
       .map((blockConcept) => {
-        const rarityStats = blockRarityStats(blockConcept, conditionsByBlockId, conceptPrevalenceById);
+        const rarityStats = statsByBlockId.get(blockConcept.concept_id);
         return {
           blockConcept,
-          coverageScore: rarityStats.coverageScore,
+          diseaseMixScore: rarityStats.diseaseMixScore,
+          diseaseMixBand: diseaseMixBand(rarityStats.diseaseMixScore),
           diseaseCount: rarityStats.count,
           typicalPrevalence: rarityStats.typicalPrevalence,
           typicalWeight: rarityStats.typicalWeight,
@@ -995,23 +1035,14 @@ function buildPackedModelcardAtlasModel(chapterConcepts, blocksByChapterId, cond
           rarityCounts: rarityStats.rarityCounts
         };
       })
-      .sort((a, b) => b.typicalWeight - a.typicalWeight
-        || b.coverageScore - a.coverageScore
+      .sort((a, b) => a.diseaseMixBand - b.diseaseMixBand
+        || stableConceptHash(a.blockConcept.concept_id) - stableConceptHash(b.blockConcept.concept_id)
         || sortConcepts(a.blockConcept, b.blockConcept));
-    const maximumCoverage = Math.max(1, ...blocks.map((entry) => entry.coverageScore));
-    const radiusWeights = blocks.map((entry) => 0.42 + 0.58 * Math.sqrt(entry.coverageScore / maximumCoverage));
-    const weightArea = radiusWeights.reduce((sum, weight) => sum + Math.PI * weight ** 2, 0);
-    const baseScale = Math.min(34, Math.sqrt((sectorArea * 0.48) / Math.max(weightArea, 1)));
     const radiusById = new Map(
-      blocks.map((entry, index) => [entry.blockConcept.concept_id, Math.max(5, radiusWeights[index] * baseScale)])
-    );
-    const preferredRadiusById = new Map(
-      blocks.map((entry) => {
-        const commonness = (entry.typicalWeight - 1) / 4;
-        const preferredRadius = MODELCARD_OUTER_RADIUS - 42
-          - commonness * (MODELCARD_OUTER_RADIUS - MODELCARD_INNER_RADIUS - 84);
-        return [entry.blockConcept.concept_id, preferredRadius];
-      })
+      blocks.map((entry) => [
+        entry.blockConcept.concept_id,
+        PACKED_MODELCARD_RADII[entry.diseaseMixBand]
+      ])
     );
 
     regions.push({
@@ -1031,13 +1062,13 @@ function buildPackedModelcardAtlasModel(chapterConcepts, blocksByChapterId, cond
       textRadius: MODELCARD_OUTER_RADIUS + 70
     });
 
-    const packed = packVariableRadiusSector(
+    const packed = packCompactRadialRows(
       startAngle,
       endAngle,
       blocks.map((entry) => entry.blockConcept),
-      radiusById,
-      preferredRadiusById,
-      401 * (chapterIndex + 1)
+      (blockConcept) => radiusById.get(blockConcept.concept_id),
+      (blockConcept) => blockConcept.concept_id,
+      PACKED_MODELCARD_BUBBLE_GAP
     );
     if (!packed) {
       throw new Error(`Unable to pack prevalence-weighted modelcard chapter ${chapterConcept.concept_id}`);
@@ -1066,7 +1097,9 @@ function buildPackedModelcardAtlasModel(chapterConcepts, blocksByChapterId, cond
         prevalence: rarityStats.typicalPrevalence,
         rarity_band: rarityStats.typicalBand,
         rarity_weight: rarityStats.typicalWeight,
-        rarity_coverage_score: rarityStats.coverageScore,
+        rarity_coverage_score: rarityStats.diseaseMixScore,
+        disease_mix_score: rarityStats.diseaseMixScore,
+        disease_mix_band: rarityStats.diseaseMixBand,
         disease_count: rarityStats.diseaseCount,
         rarity_counts: rarityStats.rarityCounts,
         packed_radius: radius,
@@ -1089,60 +1122,14 @@ function buildPackedModelcardAtlasModel(chapterConcepts, blocksByChapterId, cond
   };
 }
 
-function halton(index, base) {
-  let fraction = 1;
-  let result = 0;
-  let value = index;
-
-  while (value > 0) {
-    fraction /= base;
-    result += fraction * (value % base);
-    value = Math.floor(value / base);
+function stableConceptHash(conceptId) {
+  const value = String(conceptId || '');
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
   }
-
-  return result;
-}
-
-function diseaseSectorCandidates(startAngle, endAngle, bubbleRadius, rarityWeight) {
-  const clearance = bubbleRadius + DISEASE_MODELCARD_BUBBLE_GAP / 2;
-  const innerRadius = MODELCARD_INNER_RADIUS + clearance;
-  const outerRadius = MODELCARD_OUTER_RADIUS - clearance;
-  const midAngle = startAngle + (endAngle - startAngle) / 2;
-  const radialSpan = outerRadius - innerRadius;
-  const preferredRadius = innerRadius + DISEASE_RARITY_RADIAL_TARGETS[rarityWeight] * radialSpan;
-  const candidates = [];
-  const radialStep = 1.7;
-  const arcStep = 1.7;
-
-  for (let radius = innerRadius; radius <= outerRadius; radius += radialStep) {
-    const angularMargin = Math.asin(Math.min(0.96, clearance / radius));
-    const usableStart = startAngle + angularMargin;
-    const usableEnd = endAngle - angularMargin;
-    if (usableEnd <= usableStart) {
-      continue;
-    }
-
-    const angleStep = arcStep / radius;
-    const rowIndex = Math.round((radius - innerRadius) / radialStep);
-    const stagger = rowIndex % 2 ? angleStep / 2 : 0;
-    for (let angle = usableStart + stagger; angle <= usableEnd; angle += angleStep) {
-      const point = polarPoint(radius, angle);
-      const radialDistance = Math.abs(radius - preferredRadius);
-      const centerDistance = Math.abs(angle - midAngle) * radius;
-      candidates.push({
-        ...point,
-        angle,
-        radius,
-        score: radialDistance + centerDistance * 0.08
-      });
-    }
-  }
-
-  candidates.sort((a, b) => a.score - b.score
-    || a.radius - b.radius
-    || Math.abs(a.angle - midAngle) - Math.abs(b.angle - midAngle)
-    || a.angle - b.angle);
-  return candidates;
+  return hash >>> 0;
 }
 
 function packDiseaseRaritySector(startAngle, endAngle, items) {
@@ -1150,72 +1137,76 @@ function packDiseaseRaritySector(startAngle, endAngle, items) {
     return [];
   }
 
-  const maximumRadius = DISEASE_RARITY_RADII[5];
-  const cellSize = maximumRadius * 2 + DISEASE_MODELCARD_BUBBLE_GAP;
-  const grid = new Map();
-  const gridKey = (x, y) => `${x}:${y}`;
-  const candidatesByWeight = new Map();
-  const candidateIndexByWeight = new Map();
-  const placed = [];
+  const sectorAngle = endAngle - startAngle;
+  const remaining = items.map((item) => ({
+    item,
+    r: DISEASE_RARITY_RADII[item.rarityWeight]
+  }));
+  const placedById = new Map();
+  let rowInnerRadius = MODELCARD_INNER_RADIUS + DISEASE_MODELCARD_BUBBLE_GAP / 2;
 
-  const collides = (candidate, bubbleRadius) => {
-    const cellX = Math.floor(candidate.x / cellSize);
-    const cellY = Math.floor(candidate.y / cellSize);
-    for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
-      for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
-        const neighbors = grid.get(gridKey(cellX + offsetX, cellY + offsetY)) || [];
-        for (let index = 0; index < neighbors.length; index += 1) {
-          const neighbor = neighbors[index];
-          const minimumDistance = bubbleRadius + neighbor.r + DISEASE_MODELCARD_BUBBLE_GAP;
-          if (Math.hypot(candidate.x - neighbor.x, candidate.y - neighbor.y) < minimumDistance) {
-            return true;
-          }
-        }
-      }
+  const rowAngularSpan = (row, radius) => {
+    if (!row.length) {
+      return 0;
     }
-    return false;
+    let span = Math.asin(Math.min(0.96, row[0].r / radius));
+    for (let index = 1; index < row.length; index += 1) {
+      const minimumDistance = row[index - 1].r + row[index].r + DISEASE_MODELCARD_BUBBLE_GAP;
+      span += 2 * Math.asin(Math.min(0.96, minimumDistance / (2 * radius)));
+    }
+    span += Math.asin(Math.min(0.96, row[row.length - 1].r / radius));
+    return span;
   };
 
-  for (let itemIndex = 0; itemIndex < items.length; itemIndex += 1) {
-    const item = items[itemIndex];
-    const rarityWeight = item.rarityWeight;
-    const bubbleRadius = DISEASE_RARITY_RADII[rarityWeight];
-    if (!candidatesByWeight.has(rarityWeight)) {
-      candidatesByWeight.set(
-        rarityWeight,
-        diseaseSectorCandidates(startAngle, endAngle, bubbleRadius, rarityWeight)
-      );
-      candidateIndexByWeight.set(rarityWeight, 0);
-    }
+  while (remaining.length) {
+    const row = [];
+    let rowMaxRadius = 0;
 
-    const candidates = candidatesByWeight.get(rarityWeight);
-    let candidateIndex = candidateIndexByWeight.get(rarityWeight);
-    let selected = null;
-    while (candidateIndex < candidates.length) {
-      const candidate = candidates[candidateIndex];
-      candidateIndex += 1;
-      if (!collides(candidate, bubbleRadius)) {
-        selected = candidate;
-        break;
+    for (let index = 0; index < remaining.length;) {
+      const candidate = remaining[index];
+      const candidateMaxRadius = Math.max(rowMaxRadius, candidate.r);
+      const candidateRadius = rowInnerRadius + candidateMaxRadius;
+      const candidateRow = [...row, candidate];
+      if (
+        candidateRadius + candidateMaxRadius <= MODELCARD_OUTER_RADIUS
+        && rowAngularSpan(candidateRow, candidateRadius) <= sectorAngle
+      ) {
+        row.push(candidate);
+        rowMaxRadius = candidateMaxRadius;
+        remaining.splice(index, 1);
+      } else {
+        index += 1;
       }
     }
-    candidateIndexByWeight.set(rarityWeight, candidateIndex);
 
-    if (!selected) {
+    if (!row.length) {
       return null;
     }
 
-    const placement = { ...selected, item, r: bubbleRadius };
-    placed.push(placement);
-    const cellX = Math.floor(placement.x / cellSize);
-    const cellY = Math.floor(placement.y / cellSize);
-    const key = gridKey(cellX, cellY);
-    const cell = grid.get(key) || [];
-    cell.push(placement);
-    grid.set(key, cell);
+    const rowRadius = rowInnerRadius + rowMaxRadius;
+    const occupiedSpan = rowAngularSpan(row, rowRadius);
+    let angle = startAngle + (sectorAngle - occupiedSpan) / 2
+      + Math.asin(Math.min(0.96, row[0].r / rowRadius));
+
+    row.forEach((entry, index) => {
+      if (index > 0) {
+        const previous = row[index - 1];
+        const minimumDistance = previous.r + entry.r + DISEASE_MODELCARD_BUBBLE_GAP;
+        angle += 2 * Math.asin(Math.min(0.96, minimumDistance / (2 * rowRadius)));
+      }
+      placedById.set(entry.item.condition.concept_id, {
+        ...polarPoint(rowRadius, angle),
+        angle,
+        radius: rowRadius,
+        r: entry.r,
+        item: entry.item
+      });
+    });
+
+    rowInnerRadius = rowRadius + rowMaxRadius + DISEASE_MODELCARD_BUBBLE_GAP;
   }
 
-  return placed;
+  return items.map((item) => placedById.get(item.condition.concept_id));
 }
 
 function buildDiseaseModelcardAtlasModel(
@@ -1247,7 +1238,7 @@ function buildDiseaseModelcardAtlasModel(
         };
       })
       .sort((a, b) => a.rarityWeight - b.rarityWeight
-        || a.prevalence - b.prevalence
+        || stableConceptHash(a.condition.concept_id) - stableConceptHash(b.condition.concept_id)
         || sortConcepts(a.condition, b.condition));
 
     regions.push({

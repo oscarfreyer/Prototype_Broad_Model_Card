@@ -569,6 +569,12 @@ function AtlasRadial({
       rarityCoverage: hasRarityCoverage && rarityCounts
         ? `${rarityCounts.common} common, ${rarityCounts.uncommon} uncommon, ${rarityCounts.rare} rare`
         : null,
+      diseaseMixScore: Number.isFinite(tile.disease_mix_score)
+        ? tile.disease_mix_score.toFixed(2)
+        : null,
+      diseaseMixBand: Number.isFinite(tile.disease_mix_band)
+        ? tile.disease_mix_band
+        : null,
       diseaseCount: hasRarityCoverage ? tile.disease_count || 1 : null,
       metricLabel: summary.label,
       metricValue: summary.value
@@ -837,6 +843,11 @@ function AtlasRadial({
           {tooltip.rarityCoverage ? (
             <div className="atlas-tooltip-line">
               Disease mix ({tooltip.diseaseCount}): {tooltip.rarityCoverage}
+            </div>
+          ) : null}
+          {tooltip.diseaseMixScore ? (
+            <div className="atlas-tooltip-line">
+              Disease mix score: {tooltip.diseaseMixScore} (size {tooltip.diseaseMixBand}/5)
             </div>
           ) : null}
           <div className="atlas-tooltip-line">{tooltip.rarityLabel}: {tooltip.rarity}</div>
