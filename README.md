@@ -45,7 +45,7 @@ npm run validate-data-config
 
 The app reads runtime data from `public/data/tables`:
 - `atlas-base.json`: concept hierarchy, metric axes, combo definitions
-- `prevalence_by_code.json`: canonical `ICD code -> commonness tier` map (`very_rare`, `rare`, `uncommon`, `common`, `very_common`); numeric values are rejected
+- `prevalence_by_code.json`: canonical `ICD code -> commonness tier` map (`very_rare`, `rare`, `uncommon`, `common`, `very_common`); the legacy `scores_by_code` field stores these tier strings, and numeric values are rejected
 - `model-registry.json`: model list and use-case variants
 - `models/<model_version>.metrics.json`: one model/version per use case
 
@@ -63,7 +63,7 @@ Option 2: Manual edits
 1. Edit `public/data/tables/model-registry.json`:
    - set startup default via `models[].default_use_case`
    - add/remove variants via `models[].use_case_variants[]`
-2. Edit prevalence/commonness in `public/data/tables/prevalence_by_code.json` (`scores_by_code` map).
+2. Edit prevalence/commonness in the `scores_by_code` tier map in `public/data/tables/prevalence_by_code.json`.
 3. Restart dev server if needed.
 
 ## Project Structure

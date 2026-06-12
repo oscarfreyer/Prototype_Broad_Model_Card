@@ -11,8 +11,8 @@ function ensureDir(dirPath) {
   fs.mkdirSync(dirPath, { recursive: true });
 }
 
-function writeJson(filePath, payload) {
-  fs.writeFileSync(filePath, `${JSON.stringify(payload)}\n`, 'utf8');
+function writeJson(filePath, payload, spacing = 0) {
+  fs.writeFileSync(filePath, `${JSON.stringify(payload, null, spacing)}\n`, 'utf8');
 }
 
 function readJsonIfExists(filePath) {
@@ -311,7 +311,7 @@ function main() {
 
   writeJson(path.join(TABLES_DIR, 'atlas-base.json'), basePayload);
   writeJson(runtimePrevalencePath, prevalencePayload);
-  writeJson(path.join(TABLES_DIR, 'model-registry.json'), modelRegistryPayload);
+  writeJson(path.join(TABLES_DIR, 'model-registry.json'), modelRegistryPayload, 2);
 
   console.log(
     [
