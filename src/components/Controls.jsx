@@ -69,7 +69,7 @@ function Controls({
             </div>
           </div>
           <p>
-            Level {currentLevel + 1} view | {visibleTileCount} tiles
+            {currentLevel === 0 ? 'Atlas view' : 'Chapter view'} | {visibleTileCount} bubbles
           </p>
         </div>
 
@@ -146,7 +146,11 @@ function Controls({
 
           <label className="control-field">
             View mode
-            <select value={layoutMode} onChange={(event) => onLayoutModeChange(event.target.value)}>
+            <select
+              value={layoutMode}
+              onChange={(event) => onLayoutModeChange(event.target.value)}
+              disabled={layoutModes.length === 1}
+            >
               {layoutModes.map((mode) => (
                 <option key={mode} value={mode}>
                   {mode}

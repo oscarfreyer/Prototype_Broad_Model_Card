@@ -1,6 +1,10 @@
 import { DEFAULT_MODEL_VERSION, MODEL_REGISTRY } from './modelRegistry.js';
 import { PREVALENCE_DATASET } from './prevalenceDataset.js';
 import { PREVALENCE_BY_CODE_DATASET } from './prevalenceByCode.js';
+import {
+  PREVALENCE_TIERS,
+  normalizePrevalenceTier
+} from '../prevalenceTiers.js';
 
 function isFiniteNumber(value) {
   return Number.isFinite(value);
@@ -31,11 +35,7 @@ export function validateModelRegistryConfig({
     const useCases = Array.isArray(model?.use_cases)
       ? model.use_cases.map((item) => String(item || '').trim()).filter(Boolean)
       : [];
-    if (useCases.length === 0) {
-      const legacyUseCase = String(model?.use_case || '').trim();
-      assert(legacyUseCase.length > 0, `MODEL_REGISTRY[${index}] must define use_cases (or legacy use_case).`);
-      useCases.push(legacyUseCase);
-    }
+    assert(useCases.length > 0, `MODEL_REGISTRY[${index}] must define use_cases.`);
     const uniqueUseCases = new Set(useCases);
     assert(uniqueUseCases.size === useCases.length, `MODEL_REGISTRY[${index}] has duplicate use_cases.`);
     const defaultUseCase = String(model?.default_use_case || '').trim();
@@ -127,9 +127,12 @@ export function validatePrevalenceByCodeDataset(dataset = PREVALENCE_BY_CODE_DAT
 
   const minScore = Number(dataset.min_score);
   const maxScore = Number(dataset.max_score);
-  assert(isFiniteNumber(minScore), 'PREVALENCE_BY_CODE_DATASET.min_score must be a finite number.');
-  assert(isFiniteNumber(maxScore), 'PREVALENCE_BY_CODE_DATASET.max_score must be a finite number.');
-  assert(minScore < maxScore, 'PREVALENCE_BY_CODE_DATASET.min_score must be less than max_score.');
+  const hasScoreBounds = dataset.min_score != null || dataset.max_score != null;
+  if (hasScoreBounds) {
+    assert(isFiniteNumber(minScore), 'PREVALENCE_BY_CODE_DATASET.min_score must be a finite number when present.');
+    assert(isFiniteNumber(maxScore), 'PREVALENCE_BY_CODE_DATASET.max_score must be a finite number when present.');
+    assert(minScore < maxScore, 'PREVALENCE_BY_CODE_DATASET.min_score must be less than max_score.');
+  }
 
   const scoresByCode = dataset.scores_by_code;
   assert(scoresByCode && typeof scoresByCode === 'object' && !Array.isArray(scoresByCode), 'PREVALENCE_BY_CODE_DATASET.scores_by_code must be an object map.');
@@ -140,18 +143,24 @@ export function validatePrevalenceByCodeDataset(dataset = PREVALENCE_BY_CODE_DAT
     assert(Number(dataset.code_count) === codes.length, 'PREVALENCE_BY_CODE_DATASET.code_count does not match scores_by_code size.');
   }
 
+  let tierValueCount = 0;
   codes.forEach((code) => {
     assert(String(code).trim().length > 0, 'PREVALENCE_BY_CODE_DATASET contains an empty code key.');
-    const value = Number(scoresByCode[code]);
-    assert(isFiniteNumber(value), `Prevalence for code "${code}" must be a finite number.`);
-    assert(value >= minScore && value <= maxScore, `Prevalence for code "${code}" must be within [min_score, max_score].`);
+    const rawValue = scoresByCode[code];
+    const tier = normalizePrevalenceTier(rawValue);
+    assert(
+      tier,
+      `Prevalence for code "${code}" must be one of ${PREVALENCE_TIERS.join(', ')}.`
+    );
+    tierValueCount += 1;
   });
 
   return {
     datasetId: dataset.dataset_id,
     codeCount: codes.length,
-    minScore,
-    maxScore
+    tierValueCount,
+    minScore: hasScoreBounds ? minScore : null,
+    maxScore: hasScoreBounds ? maxScore : null
   };
 }
 

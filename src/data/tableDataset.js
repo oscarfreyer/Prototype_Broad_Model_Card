@@ -7,6 +7,7 @@ import {
   inferValidationTypeFromEvidenceGrade,
   normalizeValidationType
 } from '../utils/grading.js';
+import { normalizePrevalenceValue } from './prevalenceTiers.js';
 
 function resolvePublicPath(path) {
   const rawPath = String(path || '').trim();
@@ -21,7 +22,7 @@ function resolvePublicPath(path) {
 
 const TABLES_ROOT = 'data/tables';
 const ATLAS_BASE_PATH = `${TABLES_ROOT}/atlas-base.json`;
-const PREVALENCE_PATH = `${TABLES_ROOT}/prevalence-by-code.json`;
+const PREVALENCE_PATH = `${TABLES_ROOT}/prevalence_by_code.json`;
 const MODEL_REGISTRY_PATH = `${TABLES_ROOT}/model-registry.json`;
 const AGE_ALL_VALUE = 'All ages';
 const SEX_ALL_VALUE = 'All sexes';
@@ -30,9 +31,25 @@ const INTENDED_USE_OUT = 'out_of_scope';
 const INTENDED_USE_PARTIAL = 'partially_in_scope';
 const INTENDED_USE_IN = 'in_scope';
 const DEFAULT_CONTEXT = 'Clinical';
+const REQUIRED_METRIC_FIELDS = Object.freeze([
+  'perf',
+  'ci_low',
+  'ci_high',
+  'evidence_grade',
+  'n_samples',
+  'n_sites',
+  'n_studies',
+  'peer_reviewed_studies',
+  'validation_type',
+  'in_intended_use',
+  'intended_use_coverage',
+  'intended_use_level',
+  'warnings'
+]);
 
 let tableConfigPromise = null;
-const modelMetricsPromiseByPath = new Map();
+const MODEL_METRICS_CACHE_LIMIT = 2;
+const modelMetricsCache = new Map();
 
 function clamp(value, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));
@@ -114,14 +131,6 @@ function parseNullableInteger(value) {
   return Math.round(Number(value));
 }
 
-function fallbackValidationTypeForLegacy(evidenceGrade, legacyValidationLevel) {
-  const normalizedLegacy = normalizeValidationType(legacyValidationLevel);
-  if (normalizedLegacy) {
-    return normalizedLegacy;
-  }
-  return inferValidationTypeFromEvidenceGrade(evidenceGrade) || null;
-}
-
 function deriveEvidenceFields({
   validation_type,
   n_studies,
@@ -132,7 +141,7 @@ function deriveEvidenceFields({
   task_mode,
   chapter_no,
   rareIsland,
-  legacy_evidence_grade,
+  fallback_evidence_grade,
   hasValidationData
 }) {
   if (!hasValidationData) {
@@ -146,7 +155,7 @@ function deriveEvidenceFields({
 
   const normalizedValidationType =
     normalizeValidationType(validation_type) ||
-    fallbackValidationTypeForLegacy(legacy_evidence_grade, validation_type) ||
+    inferValidationTypeFromEvidenceGrade(fallback_evidence_grade) ||
     'internal_test';
   const normalizedSamples = Number.isFinite(n_samples) ? Math.max(24, Math.round(n_samples)) : null;
   const normalizedSites = Number.isFinite(n_sites) ? Math.max(1, Math.round(n_sites)) : null;
@@ -165,7 +174,7 @@ function deriveEvidenceFields({
 
   if (!normalizedSamples || !normalizedStudies) {
     return {
-      evidence_grade: legacy_evidence_grade || null,
+      evidence_grade: fallback_evidence_grade || null,
       validation_type: normalizedValidationType,
       n_studies: normalizedStudies,
       peer_reviewed_studies: normalizedPeerReviewed
@@ -427,7 +436,7 @@ function generateRollupMetricRow({ concept, combo, childRows, childWeights }) {
     task_mode: combo.task_mode,
     chapter_no: concept.chapter_no,
     rareIsland: false,
-    legacy_evidence_grade: null,
+    fallback_evidence_grade: null,
     hasValidationData
   });
 
@@ -441,7 +450,6 @@ function generateRollupMetricRow({ concept, combo, childRows, childWeights }) {
     intended_use_coverage: intendedUseCoverage,
     intended_use_level: intendedUseLevel,
     validation_type: evidenceFields.validation_type,
-    validation_level: evidenceFields.validation_type,
     perf,
     ci_low,
     ci_high,
@@ -474,13 +482,43 @@ function pushToMapArray(map, key, value) {
   map.set(key, [value]);
 }
 
-async function fetchJson(path) {
+async function fetchJson(path, { signal } = {}) {
   const resolvedPath = resolvePublicPath(path);
-  const response = await fetch(resolvedPath, { cache: 'no-store' });
+  const response = await fetch(resolvedPath, { signal });
   if (!response.ok) {
     throw new Error(`Failed to load ${resolvedPath} (${response.status})`);
   }
   return response.json();
+}
+
+function cacheModelMetrics(path, payload) {
+  modelMetricsCache.delete(path);
+  modelMetricsCache.set(path, payload);
+
+  while (modelMetricsCache.size > MODEL_METRICS_CACHE_LIMIT) {
+    const oldestPath = modelMetricsCache.keys().next().value;
+    modelMetricsCache.delete(oldestPath);
+  }
+}
+
+function validateModelMetricsTable(payload, path) {
+  if (!payload || typeof payload !== 'object') {
+    throw new Error(`Invalid model metrics payload: ${path}`);
+  }
+  if (payload.schema_version !== 1) {
+    throw new Error(`Unsupported model metrics schema in ${path}. Expected schema_version 1.`);
+  }
+  if (!Array.isArray(payload.combo_definitions) || !payload.rows_by_condition_id) {
+    throw new Error(`Incomplete model metrics payload: ${path}`);
+  }
+
+  const rowFormat = new Set(Array.isArray(payload.row_format) ? payload.row_format : []);
+  const missingFields = REQUIRED_METRIC_FIELDS.filter((field) => !rowFormat.has(field));
+  if (missingFields.length > 0) {
+    throw new Error(`Model metrics payload ${path} is missing row fields: ${missingFields.join(', ')}`);
+  }
+
+  return payload;
 }
 
 function normalizeComboInput(comboInput, metricAxes, activeModelVersion) {
@@ -580,7 +618,7 @@ function aggregateConditionRows(rows, conditionConcept, combo) {
       peerReviewedCount += 1;
     }
 
-    const validationType = normalizeValidationType(row.validation_type || row.validation_level);
+    const validationType = normalizeValidationType(row.validation_type);
     const validationTypeScore = VALIDATION_TYPE_SCORES[validationType];
     if (Number.isFinite(validationTypeScore)) {
       validationTypeScoreSum += validationTypeScore;
@@ -633,7 +671,7 @@ function aggregateConditionRows(rows, conditionConcept, combo) {
     task_mode: combo.task_mode,
     chapter_no: conditionConcept?.chapter_no,
     rareIsland: false,
-    legacy_evidence_grade: null,
+    fallback_evidence_grade: null,
     hasValidationData
   });
 
@@ -655,18 +693,14 @@ function aggregateConditionRows(rows, conditionConcept, combo) {
     intended_use_coverage: round(clamp(intendedUseCoverage, 0, 1), 4),
     intended_use_level: intendedUseLevel,
     validation_type: evidenceFields.validation_type,
-    validation_level: evidenceFields.validation_type,
     warnings: Array.from(warnings).sort()
   };
 }
 
-function tupleValue(tuple, rowFormatIndex, key, fallbackIndex = null) {
+function tupleValue(tuple, rowFormatIndex, key) {
   const explicitIndex = rowFormatIndex.get(key);
   if (Number.isInteger(explicitIndex) && explicitIndex >= 0 && explicitIndex < tuple.length) {
     return tuple[explicitIndex];
-  }
-  if (Number.isInteger(fallbackIndex) && fallbackIndex >= 0 && fallbackIndex < tuple.length) {
-    return tuple[fallbackIndex];
   }
   return undefined;
 }
@@ -676,29 +710,24 @@ function decodeConditionTuple(tuple, concept, combo, rowFormatIndex) {
     return null;
   }
 
-  const perf = parseNullableNumber(tupleValue(tuple, rowFormatIndex, 'perf', 0));
-  const ci_low = parseNullableNumber(tupleValue(tuple, rowFormatIndex, 'ci_low', 1));
-  const ci_high = parseNullableNumber(tupleValue(tuple, rowFormatIndex, 'ci_high', 2));
-  const rawEvidenceGrade = String(tupleValue(tuple, rowFormatIndex, 'evidence_grade', 3) || '').trim() || null;
-  const n_samplesRaw = parseNullableInteger(tupleValue(tuple, rowFormatIndex, 'n_samples', 4));
-  const n_sitesRaw = parseNullableInteger(tupleValue(tuple, rowFormatIndex, 'n_sites', 5));
-  const n_studiesRaw = parseNullableInteger(tupleValue(tuple, rowFormatIndex, 'n_studies', null));
-  const peerReviewedRaw = parseNullableInteger(tupleValue(tuple, rowFormatIndex, 'peer_reviewed_studies', null));
-  const inIntendedUseFlag = tupleValue(tuple, rowFormatIndex, 'in_intended_use', 6);
+  const perf = parseNullableNumber(tupleValue(tuple, rowFormatIndex, 'perf'));
+  const ci_low = parseNullableNumber(tupleValue(tuple, rowFormatIndex, 'ci_low'));
+  const ci_high = parseNullableNumber(tupleValue(tuple, rowFormatIndex, 'ci_high'));
+  const rawEvidenceGrade = String(tupleValue(tuple, rowFormatIndex, 'evidence_grade') || '').trim() || null;
+  const n_samplesRaw = parseNullableInteger(tupleValue(tuple, rowFormatIndex, 'n_samples'));
+  const n_sitesRaw = parseNullableInteger(tupleValue(tuple, rowFormatIndex, 'n_sites'));
+  const n_studiesRaw = parseNullableInteger(tupleValue(tuple, rowFormatIndex, 'n_studies'));
+  const peerReviewedRaw = parseNullableInteger(tupleValue(tuple, rowFormatIndex, 'peer_reviewed_studies'));
+  const inIntendedUseFlag = tupleValue(tuple, rowFormatIndex, 'in_intended_use');
   const inIntendedUse = inIntendedUseFlag === 1 || inIntendedUseFlag === '1' || inIntendedUseFlag === true;
-  const intendedUseCoverage = parseNullableNumber(tupleValue(tuple, rowFormatIndex, 'intended_use_coverage', 7));
+  const intendedUseCoverage = parseNullableNumber(tupleValue(tuple, rowFormatIndex, 'intended_use_coverage'));
   const intendedUseLevel = normalizeIntendedUseLevel(
-    tupleValue(tuple, rowFormatIndex, 'intended_use_level', 8),
+    tupleValue(tuple, rowFormatIndex, 'intended_use_level'),
     inIntendedUse,
     intendedUseCoverage
   );
-  const validationTypeRaw =
-    tupleValue(tuple, rowFormatIndex, 'validation_type', null) ??
-    tupleValue(tuple, rowFormatIndex, 'validation_level', 9) ??
-    null;
-  const warningsRaw =
-    tupleValue(tuple, rowFormatIndex, 'warnings', null) ??
-    (Array.isArray(tuple[10]) ? tuple[10] : tuple[tuple.length - 1]);
+  const validationTypeRaw = tupleValue(tuple, rowFormatIndex, 'validation_type') ?? null;
+  const warningsRaw = tupleValue(tuple, rowFormatIndex, 'warnings');
   const warnings = Array.isArray(warningsRaw) ? warningsRaw : [];
   const hasValidationData = Boolean(validationTypeRaw) && !warnings.includes('no_validation_data');
   const n_samples = Number.isFinite(n_samplesRaw) ? Math.max(24, n_samplesRaw) : null;
@@ -713,7 +742,7 @@ function decodeConditionTuple(tuple, concept, combo, rowFormatIndex) {
     task_mode: combo.task_mode,
     chapter_no: concept?.chapter_no,
     rareIsland: false,
-    legacy_evidence_grade: rawEvidenceGrade,
+    fallback_evidence_grade: rawEvidenceGrade,
     hasValidationData
   });
 
@@ -739,7 +768,6 @@ function decodeConditionTuple(tuple, concept, combo, rowFormatIndex) {
         : 0,
     intended_use_level: intendedUseLevel,
     validation_type: evidenceFields.validation_type,
-    validation_level: evidenceFields.validation_type,
     warnings
   };
 }
@@ -818,22 +846,34 @@ export async function loadTableConfig() {
       baseData,
       prevalenceData,
       modelRegistry
-    }));
+    })).catch((error) => {
+      tableConfigPromise = null;
+      throw error;
+    });
   }
   return tableConfigPromise;
 }
 
-export async function loadModelMetricsTable(metricsPath) {
+export async function loadModelMetricsTable(metricsPath, { signal } = {}) {
   if (!metricsPath || typeof metricsPath !== 'string') {
     throw new Error('metricsPath is required.');
   }
 
   const resolvedMetricsPath = resolvePublicPath(metricsPath);
-  if (!modelMetricsPromiseByPath.has(resolvedMetricsPath)) {
-    modelMetricsPromiseByPath.set(resolvedMetricsPath, fetchJson(resolvedMetricsPath));
+  if (modelMetricsCache.has(resolvedMetricsPath)) {
+    const cached = modelMetricsCache.get(resolvedMetricsPath);
+    cacheModelMetrics(resolvedMetricsPath, cached);
+    return cached;
   }
 
-  return modelMetricsPromiseByPath.get(resolvedMetricsPath);
+  const payload = validateModelMetricsTable(
+    await fetchJson(resolvedMetricsPath, { signal }),
+    resolvedMetricsPath
+  );
+  if (!signal?.aborted) {
+    cacheModelMetrics(resolvedMetricsPath, payload);
+  }
+  return payload;
 }
 
 export function buildTableDataset({
@@ -850,11 +890,17 @@ export function buildTableDataset({
   }
 
   const prevalenceByCode = prevalenceData?.scores_by_code || {};
+  const prevalenceMin = Number.isFinite(Number(prevalenceData?.min_score)) ? Number(prevalenceData.min_score) : 0.01;
+  const prevalenceMax = Number.isFinite(Number(prevalenceData?.max_score)) ? Number(prevalenceData.max_score) : 0.99;
   const concepts = (baseData.concepts || []).map((concept) => {
     if (concept?.level !== 2) {
       return concept;
     }
-    const prevalence = prevalenceByCode[concept.concept_id];
+    const prevalence = normalizePrevalenceValue(prevalenceByCode[concept.concept_id], {
+      min: prevalenceMin,
+      max: prevalenceMax,
+      fallback: null
+    });
     if (!Number.isFinite(prevalence)) {
       return concept;
     }
@@ -993,6 +1039,11 @@ export function buildTableDataset({
     const rows = modelMetricsData.rows_by_condition_id?.[conditionConcept.concept_id];
     if (!Array.isArray(rows)) {
       return null;
+    }
+
+    const exactComboIndex = comboIndexByKey.get(makeComboKeyWithoutModel(combo));
+    if (Number.isInteger(exactComboIndex)) {
+      return decodeRowAtIndex(conditionConcept, combo, rows, exactComboIndex);
     }
 
     const expanded = expandedCombosFor(combo);
@@ -1163,6 +1214,7 @@ export function buildTableDataset({
       source: 'table-backed',
       tableGeneratedAt: baseData.generated_at,
       prevalenceDatasetId: prevalenceData.dataset_id,
+      prevalenceGeneratedAt: prevalenceData.generated_at,
       modelVersion: modelVersion,
       modelUseCase: configuredUseCase || metricAxes.task_mode[0] || null
     },

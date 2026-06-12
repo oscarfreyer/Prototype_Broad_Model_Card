@@ -11,8 +11,15 @@ function ensureDir(dirPath) {
   fs.mkdirSync(dirPath, { recursive: true });
 }
 
-function writeJson(filePath, payload) {
-  fs.writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+function writeJson(filePath, payload, spacing = 0) {
+  fs.writeFileSync(filePath, `${JSON.stringify(payload, null, spacing)}\n`, 'utf8');
+}
+
+function readJsonIfExists(filePath) {
+  if (!fs.existsSync(filePath)) {
+    return null;
+  }
+  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
 function conceptDepthInKind(concept) {
@@ -49,14 +56,9 @@ function sanitizeFileStem(value) {
 }
 
 function useCasesForModel(modelEntry) {
-  const explicit = Array.isArray(modelEntry.use_cases)
+  return Array.isArray(modelEntry.use_cases)
     ? modelEntry.use_cases.map((value) => String(value || '').trim()).filter(Boolean)
     : [];
-  if (explicit.length > 0) {
-    return Array.from(new Set(explicit));
-  }
-  const legacy = String(modelEntry.use_case || '').trim();
-  return legacy ? [legacy] : [];
 }
 
 function encodeRow(row) {
@@ -110,7 +112,7 @@ function applyRealismToRow(row, { modelVersion, useCase, conditionId, combo }) {
   let nSites = hasPerformance ? row.n_sites : null;
   let nStudies = hasPerformance ? row.n_studies : null;
   let peerReviewedStudies = hasPerformance ? row.peer_reviewed_studies : null;
-  let validationType = hasPerformance ? row.validation_type || row.validation_level : null;
+  let validationType = hasPerformance ? row.validation_type : null;
 
   if (hasPerformance) {
     const missingValidationProbability = inIntendedUse ? 0.06 : 0.24;
@@ -144,7 +146,6 @@ function applyRealismToRow(row, { modelVersion, useCase, conditionId, combo }) {
     in_intended_use: inIntendedUse,
     intended_use_coverage: inIntendedUse ? 1 : 0,
     intended_use_level: intendedUseLevelFromFlag(inIntendedUse),
-    validation_level: validationType,
     warnings
   };
 }
@@ -166,6 +167,8 @@ function modelEntryWithMetricsPath(baseEntry, metricsFile) {
 function main() {
   ensureDir(TABLES_DIR);
   ensureDir(MODELS_DIR);
+  const runtimePrevalencePath = path.join(TABLES_DIR, 'prevalence_by_code.json');
+  const prevalencePayload = readJsonIfExists(runtimePrevalencePath) || PREVALENCE_BY_CODE_DATASET;
   fs.readdirSync(MODELS_DIR)
     .filter((fileName) => fileName.endsWith('.metrics.json'))
     .forEach((fileName) => {
@@ -307,8 +310,8 @@ function main() {
   };
 
   writeJson(path.join(TABLES_DIR, 'atlas-base.json'), basePayload);
-  writeJson(path.join(TABLES_DIR, 'prevalence-by-code.json'), PREVALENCE_BY_CODE_DATASET);
-  writeJson(path.join(TABLES_DIR, 'model-registry.json'), modelRegistryPayload);
+  writeJson(runtimePrevalencePath, prevalencePayload);
+  writeJson(path.join(TABLES_DIR, 'model-registry.json'), modelRegistryPayload, 2);
 
   console.log(
     [

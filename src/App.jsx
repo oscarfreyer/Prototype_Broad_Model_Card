@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import AtlasGrid from './components/AtlasGrid';
+import AtlasRadial from './components/AtlasRadial';
 import Controls from './components/Controls';
 import DetailsPanel from './components/DetailsPanel';
 import { downloadTableDatasetJson } from './data/tableDataset.js';
@@ -18,9 +18,14 @@ import {
 } from './layout/level2Layout.js';
 
 const VIEW_MODES = ['Overall', 'Performance', 'Evidence', 'Intended use'];
-const LAYOUT_MODES = ['Grouped', 'Prevalence'];
+const ATLAS_LAYOUT_MODES = [
+  'Chapter modelcard',
+  'Disease modelcard'
+];
+const CHAPTER_LAYOUT_MODES = ['Modelcard'];
 const MAX_SEARCH_MATCHES = 80;
 const EMPTY_LEVEL2_MODEL = Object.freeze({
+  kind: 'circle-chapter',
   chapterId: null,
   tiles: [],
   cols: 1,
@@ -37,14 +42,18 @@ function App() {
     setUseCase: setTaskMode,
     availableModels,
     availableUseCases,
+    loadedModelVersion,
+    loadedUseCase,
     isLoading: isLoadingDataset,
+    isSwitchingModel,
     error: datasetError
   } = useTableDataset();
   const [ageLens, setAgeLens] = useState('All ages');
   const [sexLens, setSexLens] = useState('All sexes');
   const [ethnicityLens, setEthnicityLens] = useState('All ethnicities');
   const [viewMode, setViewMode] = useState('Overall');
-  const [layoutMode, setLayoutMode] = useState(LAYOUT_MODES[0]);
+  const [atlasLayoutMode, setAtlasLayoutMode] = useState(ATLAS_LAYOUT_MODES[0]);
+  const [chapterLayoutMode, setChapterLayoutMode] = useState(CHAPTER_LAYOUT_MODES[0]);
   const [showGroupBorders, setShowGroupBorders] = useState(true);
   const [searchValue, setSearchValue] = useState('');
   const [searchStatus, setSearchStatus] = useState('');
@@ -260,10 +269,10 @@ function App() {
         blocksByChapterId,
         topLevelConditionsByBlockId,
         conceptsById,
-        layoutMode,
+        atlasLayoutMode,
         conceptPrevalenceById
       ),
-    [chapterConcepts, blocksByChapterId, topLevelConditionsByBlockId, conceptsById, layoutMode, conceptPrevalenceById]
+    [chapterConcepts, blocksByChapterId, topLevelConditionsByBlockId, conceptsById, atlasLayoutMode, conceptPrevalenceById]
   );
 
   const applyLevel2ModelResult = useCallback((requestId, model) => {
@@ -306,7 +315,7 @@ function App() {
 
     if (latestRequestedLevel2KeyRef.current === meta.key) {
       setPendingLevel2Key((pending) => (pending === meta.key ? null : pending));
-      setLevel2ComputeError(errorMessage || 'Failed to prepare level 2 matrix.');
+      setLevel2ComputeError(errorMessage || 'Failed to prepare chapter view.');
     }
   }, []);
 
@@ -340,6 +349,13 @@ function App() {
     };
   }, [applyLevel2ModelError, applyLevel2ModelResult]);
 
+  const level2LayoutDataKey = [
+    dataset.meta.tableGeneratedAt,
+    dataset.meta.prevalenceDatasetId,
+    dataset.meta.prevalenceGeneratedAt,
+    dataset.concepts.length
+  ].join('|');
+
   useEffect(() => {
     level2DatasetTokenRef.current += 1;
     level2RequestMetaRef.current.clear();
@@ -349,7 +365,7 @@ function App() {
     setLevel2Models({});
     setPendingLevel2Key(null);
     setLevel2ComputeError('');
-  }, [dataset]);
+  }, [level2LayoutDataKey]);
 
   const requestLevel2Model = useCallback((chapterId, nextLayoutMode) => {
     const key = makeLevel2LayoutKey(chapterId, nextLayoutMode);
@@ -415,8 +431,8 @@ function App() {
 
   const activeLevel2ChapterId = currentLevel === 1 ? breadcrumbIds[0] || null : null;
   const activeLevel2Key = useMemo(
-    () => makeLevel2LayoutKey(activeLevel2ChapterId, layoutMode),
-    [activeLevel2ChapterId, layoutMode]
+    () => makeLevel2LayoutKey(activeLevel2ChapterId, chapterLayoutMode),
+    [activeLevel2ChapterId, chapterLayoutMode]
   );
 
   const level2Model = useMemo(() => {
@@ -433,20 +449,24 @@ function App() {
       return;
     }
 
-    requestLevel2Model(activeLevel2ChapterId, layoutMode);
-  }, [activeLevel2ChapterId, currentLevel, layoutMode, requestLevel2Model]);
+    requestLevel2Model(activeLevel2ChapterId, chapterLayoutMode);
+  }, [activeLevel2ChapterId, chapterLayoutMode, currentLevel, requestLevel2Model]);
+
+  const layoutMode = currentLevel === 0 ? atlasLayoutMode : chapterLayoutMode;
+  const layoutModes = currentLevel === 0 ? ATLAS_LAYOUT_MODES : CHAPTER_LAYOUT_MODES;
+  const handleLayoutModeChange = currentLevel === 0 ? setAtlasLayoutMode : setChapterLayoutMode;
 
   const activeContext = dataset.metricAxes.context?.[0] || 'Clinical';
   const activeFilters = useMemo(
     () => ({
-      task_mode: taskMode,
+      task_mode: loadedUseCase || taskMode,
       context: activeContext,
       age_lens: ageLens,
       sex_lens: sexLens,
       ethnicity_lens: ethnicityLens,
-      model_version: modelVersion
+      model_version: loadedModelVersion || modelVersion
     }),
-    [taskMode, activeContext, ageLens, sexLens, ethnicityLens, modelVersion]
+    [loadedUseCase, taskMode, activeContext, ageLens, sexLens, ethnicityLens, loadedModelVersion, modelVersion]
   );
 
   const viewModel = useMemo(() => {
@@ -456,10 +476,7 @@ function App() {
     return level2Model || EMPTY_LEVEL2_MODEL;
   }, [currentLevel, level1Model, level2Model]);
 
-  const tilesInView = viewModel.tiles;
-  const colsInView = viewModel.cols;
-  const rowsInView = viewModel.rows;
-  const outlinesInView = viewModel.outlines || [];
+  const tilesInView = viewModel.tiles || [];
   const isAwaitingLevel2Model =
     currentLevel === 1 &&
     Boolean(activeLevel2Key) &&
@@ -523,7 +540,7 @@ function App() {
       const firstCondition = firstConditionByChapterId[chapterId] || null;
       const focusTileId = firstCondition ? `LV2-${firstCondition.concept_id}` : null;
 
-      requestLevel2Model(chapterId, layoutMode);
+      requestLevel2Model(chapterId, chapterLayoutMode);
       setCurrentLevel(1);
       setBreadcrumbIds([chapterId]);
       setSelectedConceptId(chapterId);
@@ -556,7 +573,7 @@ function App() {
     }
 
     const tileId = `LV2-${concept.concept_id}`;
-    requestLevel2Model(chapterId, layoutMode);
+    requestLevel2Model(chapterId, chapterLayoutMode);
     setCurrentLevel(1);
     setBreadcrumbIds([chapterId]);
     setSelectedConceptId(concept.concept_id);
@@ -564,7 +581,7 @@ function App() {
     if (shouldFocus) {
       focusTile(tileId);
     }
-  }, [conceptsById, firstConditionByChapterId, focusTile, layoutMode, requestLevel2Model]);
+  }, [chapterLayoutMode, conceptsById, firstConditionByChapterId, focusTile, requestLevel2Model]);
 
   const handleTileSelect = useCallback((tile) => {
     if (!tile || tile.isEmpty || !tile.concept_id) {
@@ -584,7 +601,7 @@ function App() {
         return;
       }
 
-      requestLevel2Model(chapterId, layoutMode);
+      requestLevel2Model(chapterId, chapterLayoutMode);
       setCurrentLevel(1);
       setBreadcrumbIds([chapterId]);
       setSelectedConceptId(concept.concept_id);
@@ -612,7 +629,7 @@ function App() {
 
     setSelectedConceptId(concept.concept_id);
     setSelectedTileId(tile.id);
-  }, [breadcrumbIds, conceptsById, currentLevel, layoutMode, requestLevel2Model, selectedTileId]);
+  }, [breadcrumbIds, chapterLayoutMode, conceptsById, currentLevel, requestLevel2Model, selectedTileId]);
 
   const handleBack = useCallback(() => {
     if (currentLevel === 1 && breadcrumbIds[0]) {
@@ -634,14 +651,14 @@ function App() {
 
     if (depth === 1 && breadcrumbIds[0]) {
       const chapterId = breadcrumbIds[0];
-      requestLevel2Model(chapterId, layoutMode);
+      requestLevel2Model(chapterId, chapterLayoutMode);
       setCurrentLevel(1);
       setBreadcrumbIds([chapterId]);
       setSelectedConceptId(chapterId);
       setSelectedTileId(null);
       return;
     }
-  }, [breadcrumbIds, layoutMode, requestLevel2Model]);
+  }, [breadcrumbIds, chapterLayoutMode, requestLevel2Model]);
 
   const handleSearchInputChange = useCallback((value) => {
     setSearchValue(value);
@@ -717,7 +734,11 @@ function App() {
             Failed to load table data: {datasetError.message}
           </div>
         ) : null}
-        {isLoadingDataset ? <div className="data-banner">Loading model tables...</div> : null}
+        {isLoadingDataset ? (
+          <div className="data-banner">
+            {isSwitchingModel ? 'Loading selected model data...' : 'Loading model tables...'}
+          </div>
+        ) : null}
         <Controls
           projectName="Spatial Modelcard"
           taskMode={taskMode}
@@ -739,8 +760,8 @@ function App() {
           viewModes={VIEW_MODES}
           onViewModeChange={setViewMode}
           layoutMode={layoutMode}
-          layoutModes={LAYOUT_MODES}
-          onLayoutModeChange={setLayoutMode}
+          layoutModes={layoutModes}
+          onLayoutModeChange={handleLayoutModeChange}
           showGroupBorders={showGroupBorders}
           onToggleGroupBorders={handleToggleGroupBorders}
           onExport={handleExport}
@@ -758,20 +779,26 @@ function App() {
       </div>
 
       <div className="workspace">
-        <main className="atlas-area">
+        <main className="atlas-area" aria-busy={isSwitchingModel}>
+          {isSwitchingModel ? (
+            <div className="atlas-switching-overlay" role="status" aria-live="polite">
+              <div className="atlas-loading-spinner" aria-hidden="true" />
+              <p>Updating model metrics...</p>
+            </div>
+          ) : null}
           {showLevel2Loading ? (
             <div className="atlas-loading-state" role="status" aria-live="polite">
               <div className="atlas-loading-spinner" aria-hidden="true" />
-              <p>Preparing level 2 matrix...</p>
+              <p>Preparing chapter view...</p>
             </div>
           ) : null}
           {showLevel2Error ? (
             <div className="atlas-loading-state atlas-loading-error" role="status" aria-live="polite">
-              <p>{level2ComputeError || 'Could not prepare level 2 matrix.'}</p>
+              <p>{level2ComputeError || 'Could not prepare chapter view.'}</p>
               <button
                 type="button"
                 className="control-btn secondary atlas-loading-action"
-                onClick={() => requestLevel2Model(activeLevel2ChapterId, layoutMode)}
+                onClick={() => requestLevel2Model(activeLevel2ChapterId, chapterLayoutMode)}
                 disabled={!activeLevel2ChapterId}
               >
                 Retry
@@ -779,10 +806,8 @@ function App() {
             </div>
           ) : null}
           {!showLevel2Loading && !showLevel2Error ? (
-            <AtlasGrid
-              cols={colsInView}
-              rows={rowsInView}
-              tiles={tilesInView}
+            <AtlasRadial
+              viewModel={viewModel}
               conceptsById={conceptsById}
               conceptPrevalenceById={conceptPrevalenceById}
               metricGetter={dataset.getMetricRow}
@@ -792,7 +817,6 @@ function App() {
               showGroupBorders={showGroupBorders}
               focusTileId={focusState.tileId}
               focusToken={focusState.token}
-              outlines={outlinesInView}
               onTileSelect={handleTileSelect}
               onBackgroundClick={clearSelection}
             />

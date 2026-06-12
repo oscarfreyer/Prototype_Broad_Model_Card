@@ -6,12 +6,14 @@ import {
   isEvidenceWeakGrade,
   normalizeValidationType
 } from '../utils/grading.js';
+import { normalizePrevalenceValue } from '../data/prevalenceTiers.js';
+import { variantsForRegistryEntry } from '../data/modelRegistry.js';
 
 const CUSTOM_USE_CASE_VALUE = '__custom_use_case__';
 const TABLES_ROOT = 'data/tables';
 const MODEL_REGISTRY_PATH = `${TABLES_ROOT}/model-registry.json`;
 const ATLAS_BASE_PATH = `${TABLES_ROOT}/atlas-base.json`;
-const PREVALENCE_BY_CODE_PATH = `${TABLES_ROOT}/prevalence-by-code.json`;
+const PREVALENCE_BY_CODE_PATH = `${TABLES_ROOT}/prevalence_by_code.json`;
 
 function resolvePublicPath(path) {
   const rawPath = String(path || '').trim();
@@ -48,26 +50,6 @@ function sanitizeFileStem(value) {
     .replace(/[^a-z0-9._-]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
-}
-
-function variantsForRegistryEntry(entry) {
-  const explicit = Array.isArray(entry?.use_case_variants)
-    ? entry.use_case_variants
-        .map((variant) => ({
-          use_case: String(variant?.use_case || '').trim(),
-          metrics_file: String(variant?.metrics_file || '').trim()
-        }))
-        .filter((variant) => variant.use_case.length > 0 && variant.metrics_file.length > 0)
-    : [];
-  if (explicit.length > 0) {
-    return explicit;
-  }
-  const legacyUseCase = String(entry?.use_case || '').trim();
-  const legacyMetrics = String(entry?.metrics_file || '').trim();
-  if (legacyUseCase && legacyMetrics) {
-    return [{ use_case: legacyUseCase, metrics_file: legacyMetrics }];
-  }
-  return [];
 }
 
 function intendedUseLevelFromCoverage(coverage) {
@@ -324,7 +306,7 @@ function randomCapabilities() {
 
 async function fetchJson(path) {
   const resolvedPath = resolvePublicPath(path);
-  const response = await fetch(resolvedPath, { cache: 'no-store' });
+  const response = await fetch(resolvedPath);
   if (!response.ok) {
     throw new Error(`Failed to load ${resolvedPath} (${response.status})`);
   }
@@ -332,7 +314,8 @@ async function fetchJson(path) {
 }
 
 function downloadJson(payload, filename) {
-  const json = JSON.stringify(payload, null, 2);
+  const spacing = filename.endsWith('.metrics.json') ? 0 : 2;
+  const json = JSON.stringify(payload, null, spacing);
   const blob = new Blob([`${json}\n`], { type: 'application/json' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
@@ -517,7 +500,9 @@ export default function AdminApp() {
         if (!concept) {
           return;
         }
-        const prevalence = clamp(safeNumber(prevalenceByCode[conditionId], safeNumber(concept.prevalence_score, 0.35)), 0.01, 0.99);
+        const prevalence = normalizePrevalenceValue(prevalenceByCode[conditionId], {
+          fallback: safeNumber(concept.prevalence_score, 0.35)
+        });
         rowsByConditionId[conditionId] = combos.map((combo) =>
           generateConditionTuple({
             concept,

@@ -80,7 +80,7 @@ async function readJson(filePath) {
 }
 
 async function writeJson(filePath, payload) {
-  await fs.writeFile(filePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+  await fs.writeFile(filePath, `${JSON.stringify(payload)}\n`, 'utf8');
 }
 
 function adjustTuple(tuple, indexMap, profile) {
@@ -159,4 +159,3 @@ main().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
-

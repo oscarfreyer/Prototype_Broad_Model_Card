@@ -5,81 +5,15 @@ import {
   loadModelMetricsTable,
   loadTableConfig
 } from './tableDataset.js';
+import { normalizeModelRegistry } from './modelRegistry.js';
 
 const EMPTY_DATASET = createEmptyDataset();
-
-function variantsForModel(rawModel) {
-  const explicit = Array.isArray(rawModel?.use_case_variants)
-    ? rawModel.use_case_variants
-        .map((variant) => ({
-          use_case: String(variant?.use_case || '').trim(),
-          metrics_file: String(variant?.metrics_file || '').trim()
-        }))
-        .filter((variant) => variant.use_case.length > 0 && variant.metrics_file.length > 0)
-    : [];
-  if (explicit.length > 0) {
-    return explicit;
-  }
-
-  const legacyUseCase = String(rawModel?.use_case || '').trim();
-  const legacyMetrics = String(rawModel?.metrics_file || '').trim();
-  if (legacyUseCase.length > 0 && legacyMetrics.length > 0) {
-    return [{ use_case: legacyUseCase, metrics_file: legacyMetrics }];
-  }
-  return [];
-}
-
-function normalizeRegistry(registry) {
-  const grouped = new Map();
-  (registry?.models || []).forEach((rawModel) => {
-    const modelVersion = String(rawModel?.model_version || '').trim();
-    if (!modelVersion) {
-      return;
-    }
-
-    if (!grouped.has(modelVersion)) {
-      grouped.set(modelVersion, {
-        model_version: modelVersion,
-        model_name: rawModel.model_name || null,
-        model_release: rawModel.model_release || null,
-        display_name: rawModel.display_name || modelVersion,
-        status: rawModel.status || 'ACTIVE',
-        effects: rawModel.effects || null,
-        capabilities: rawModel.capabilities || null,
-        default_use_case: String(rawModel.default_use_case || '').trim() || null,
-        use_case_variants: []
-      });
-    }
-
-    const entry = grouped.get(modelVersion);
-    variantsForModel(rawModel).forEach((variant) => {
-      const exists = entry.use_case_variants.some(
-        (current) => current.use_case === variant.use_case && current.metrics_file === variant.metrics_file
-      );
-      if (!exists) {
-        entry.use_case_variants.push(variant);
-      }
-    });
-
-    if (!entry.default_use_case && String(rawModel.default_use_case || '').trim()) {
-      entry.default_use_case = String(rawModel.default_use_case).trim();
-    }
-  });
-
-  return Array.from(grouped.values()).map((entry) => {
-    const defaultUseCase = entry.default_use_case || entry.use_case_variants[0]?.use_case || null;
-    return {
-      ...entry,
-      default_use_case: defaultUseCase
-    };
-  });
-}
 
 export default function useTableDataset() {
   const [tableConfig, setTableConfig] = useState(null);
   const [modelVersion, setModelVersion] = useState('');
   const [useCase, setUseCase] = useState('');
-  const [modelMetrics, setModelMetrics] = useState(null);
+  const [loadedModel, setLoadedModel] = useState(null);
   const [isLoadingConfig, setIsLoadingConfig] = useState(true);
   const [isLoadingModel, setIsLoadingModel] = useState(false);
   const [error, setError] = useState(null);
@@ -115,7 +49,7 @@ export default function useTableDataset() {
   }, []);
 
   const normalizedModels = useMemo(
-    () => normalizeRegistry(tableConfig?.modelRegistry || null),
+    () => normalizeModelRegistry(tableConfig?.modelRegistry || null),
     [tableConfig]
   );
 
@@ -177,38 +111,42 @@ export default function useTableDataset() {
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setIsLoadingModel(true);
     setError(null);
-    setModelMetrics(null);
 
-    loadModelMetricsTable(selectedVariant.metrics_file)
+    loadModelMetricsTable(selectedVariant.metrics_file, { signal: controller.signal })
       .then((payload) => {
-        if (cancelled) {
+        if (controller.signal.aborted) {
           return;
         }
-        setModelMetrics(payload);
+        setLoadedModel({
+          payload,
+          modelVersion,
+          useCase,
+          modelEntry: selectedModel
+        });
       })
       .catch((loadError) => {
-        if (cancelled) {
+        if (controller.signal.aborted || loadError?.name === 'AbortError') {
           return;
         }
         setError(loadError);
       })
       .finally(() => {
-        if (cancelled) {
+        if (controller.signal.aborted) {
           return;
         }
         setIsLoadingModel(false);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [tableConfig, modelVersion, useCase, selectedModel, selectedVariant]);
 
   const dataset = useMemo(() => {
-    if (!tableConfig || !modelMetrics || !modelVersion) {
+    if (!tableConfig || !loadedModel) {
       return EMPTY_DATASET;
     }
 
@@ -219,12 +157,18 @@ export default function useTableDataset() {
         ...(tableConfig.modelRegistry || {}),
         models: normalizedModels
       },
-      modelMetricsData: modelMetrics,
-      activeModelVersion: modelVersion,
-      activeUseCase: useCase,
-      activeModelEntry: selectedModel
+      modelMetricsData: loadedModel.payload,
+      activeModelVersion: loadedModel.modelVersion,
+      activeUseCase: loadedModel.useCase,
+      activeModelEntry: loadedModel.modelEntry
     });
-  }, [tableConfig, modelMetrics, modelVersion, useCase, normalizedModels, selectedModel]);
+  }, [tableConfig, loadedModel, normalizedModels]);
+
+  const isSwitchingModel = Boolean(
+    isLoadingModel &&
+    loadedModel &&
+    (loadedModel.modelVersion !== modelVersion || loadedModel.useCase !== useCase)
+  );
 
   return {
     dataset,
@@ -235,8 +179,10 @@ export default function useTableDataset() {
     availableModels,
     availableUseCases,
     selectedModel,
+    loadedModelVersion: loadedModel?.modelVersion || '',
+    loadedUseCase: loadedModel?.useCase || '',
     isLoading: isLoadingConfig || isLoadingModel,
-    isSwitchingModel: isLoadingModel,
+    isSwitchingModel,
     error
   };
 }
