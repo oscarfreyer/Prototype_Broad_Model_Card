@@ -2,6 +2,10 @@
 
 A Vite + React app for exploring a synthetic ICD-11 modelcard atlas.
 
+## Agent Workflow
+
+Repository-wide agent instructions are in [`AGENTS.md`](AGENTS.md). Persistent project context and the development record are maintained in [`.agents/`](.agents/readme.md). Agents must read `.agents/summary.md` and `.agents/log.md` before making changes.
+
 ## Tech Stack
 
 - React 18
