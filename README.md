@@ -30,9 +30,9 @@ Default local URLs:
 ```bash
 npm run dev
 npm run build
+npm test
 npm run preview
 npm run build-data-tables
-npm run optimize-layout
 npm run generate-prevalence-by-code
 npm run validate-data-config
 ```
@@ -41,7 +41,7 @@ npm run validate-data-config
 
 The app reads runtime data from `public/data/tables`:
 - `atlas-base.json`: concept hierarchy, metric axes, combo definitions
-- `prevalence-by-code.json`: canonical `ICD code -> prevalence`
+- `prevalence_by_code.json`: canonical `ICD code -> commonness tier` map (`very_rare`, `rare`, `uncommon`, `common`, `very_common`); numeric values are rejected
 - `model-registry.json`: model list and use-case variants
 - `models/<model_version>.metrics.json`: one model/version per use case
 
@@ -59,7 +59,7 @@ Option 2: Manual edits
 1. Edit `public/data/tables/model-registry.json`:
    - set startup default via `models[].default_use_case`
    - add/remove variants via `models[].use_case_variants[]`
-2. Edit prevalence in `public/data/tables/prevalence-by-code.json` (`scores_by_code` map).
+2. Edit prevalence/commonness in `public/data/tables/prevalence_by_code.json` (`scores_by_code` map).
 3. Restart dev server if needed.
 
 ## Project Structure

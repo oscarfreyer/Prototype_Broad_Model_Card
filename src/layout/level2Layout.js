@@ -1,27 +1,26 @@
 import {
   buildHeadingLabel,
-  layoutRunsBalanced,
-  layoutRunsByRadialSectors,
   rarityBandForPrevalence,
-  rarityWeightForPrevalence,
-  redistributePlacementsByCenter,
-  sortConditionsByPrevalence,
-  sortConditionsByRarityCommonFirst,
-  sortRunsByAveragePrevalence
+  rarityWeightForPrevalence
 } from './atlasLayout.js';
 
-const GROUPED_LEVEL2_HIGH_FIDELITY_CHAPTERS = new Set(['01', '06', '08', '09', '13', '14']);
-const GROUPED_LEVEL2_FAST_ITERATIONS = 88;
-const GROUPED_LEVEL2_HIGH_FIDELITY_ITERATIONS = 120;
 const MODELCARD_LEVEL2_WIDTH = 1000;
-const MODELCARD_LEVEL2_HEIGHT = 690;
+const MODELCARD_LEVEL2_HEIGHT = 1000;
 const MODELCARD_LEVEL2_CENTER_X = MODELCARD_LEVEL2_WIDTH / 2;
-const MODELCARD_LEVEL2_BASE_Y = 555;
-const MODELCARD_LEVEL2_INNER_RADIUS = 96;
-const MODELCARD_LEVEL2_OUTER_RADIUS = 445;
+const MODELCARD_LEVEL2_CENTER_Y = MODELCARD_LEVEL2_HEIGHT / 2;
+const MODELCARD_LEVEL2_INNER_RADIUS = 108;
+const MODELCARD_LEVEL2_OUTER_RADIUS = 390;
 const MODELCARD_LEVEL2_GROUP_MIN_ITEMS = 8;
 const MODELCARD_LEVEL2_GROUP_MIN_SHARE = 0.03;
-const MODELCARD_LEVEL2_BUBBLE_GAP = 1.6;
+const MODELCARD_LEVEL2_BUBBLE_GAP = 0.5;
+const MODELCARD_LEVEL2_TARGET_FILL = 0.58;
+const MODELCARD_LEVEL2_RARITY_FACTORS = Object.freeze({
+  1: 0.58,
+  2: 0.76,
+  3: 0.96,
+  4: 1.22,
+  5: 1.55
+});
 
 function compactCondition(condition) {
   return {
@@ -29,6 +28,18 @@ function compactCondition(condition) {
     prevalence_score: condition.prevalence_score,
     sort_order: condition.sort_order
   };
+}
+
+function sortConditionsByRarity(a, b) {
+  const rarityDelta = rarityWeightForPrevalence(b?.prevalence_score)
+    - rarityWeightForPrevalence(a?.prevalence_score);
+  if (rarityDelta !== 0) {
+    return rarityDelta;
+  }
+  if (a?.prevalence_score !== b?.prevalence_score) {
+    return (b?.prevalence_score ?? 0) - (a?.prevalence_score ?? 0);
+  }
+  return String(a?.concept_id || '').localeCompare(String(b?.concept_id || ''));
 }
 
 export function makeLevel2LayoutKey(chapterId, layoutMode) {
@@ -59,25 +70,11 @@ export function createLevel2LayoutPayload({
   };
 }
 
-function semicirclePoint(radius, angle) {
+function circlePoint(radius, angle) {
   return {
     x: MODELCARD_LEVEL2_CENTER_X + Math.sin(angle) * radius,
-    y: MODELCARD_LEVEL2_BASE_Y - Math.cos(angle) * radius
+    y: MODELCARD_LEVEL2_CENTER_Y - Math.cos(angle) * radius
   };
-}
-
-function halton(index, base) {
-  let fraction = 1;
-  let result = 0;
-  let value = index;
-
-  while (value > 0) {
-    fraction /= base;
-    result += fraction * (value % base);
-    value = Math.floor(value / base);
-  }
-
-  return result;
 }
 
 function mergeSmallSubchapters(blocks, totalItems, chapterId) {
@@ -90,7 +87,7 @@ function mergeSmallSubchapters(blocks, totalItems, chapterId) {
       id: block.concept_id,
       label: buildHeadingLabel(block.pt),
       labelFull: block.pt,
-      items: [...(block.items || [])].sort(sortConditionsByRarityCommonFirst),
+      items: [...(block.items || [])].sort(sortConditionsByRarity),
       sourceBlockIds: [block.concept_id]
     }))
     .filter((run) => run.items.length > 0);
@@ -107,48 +104,58 @@ function mergeSmallSubchapters(blocks, totalItems, chapterId) {
       id: `OTHER-${chapterId}`,
       label: 'Other',
       labelFull: 'Other subchapters',
-      items: merged.flatMap((run) => run.items).sort(sortConditionsByRarityCommonFirst),
+      items: merged
+        .flatMap((run) => run.items)
+        .sort(sortConditionsByRarity),
       sourceBlockIds: merged.flatMap((run) => run.sourceBlockIds)
     }
   ];
 }
 
-function estimateBubbleRadius(itemCount) {
-  if (itemCount <= 0) {
-    return 5;
-  }
-
-  const bandArea = (Math.PI / 2)
+function estimateBubbleBaseRadius(runs) {
+  const bandArea = Math.PI
     * (MODELCARD_LEVEL2_OUTER_RADIUS ** 2 - MODELCARD_LEVEL2_INNER_RADIUS ** 2);
-  const targetFill = 0.4;
-  return Math.min(11, Math.max(2.4, Math.sqrt((bandArea * targetFill) / (itemCount * Math.PI))));
+  const areaUnits = runs.reduce(
+    (sum, run) => sum + run.items.reduce((runSum, item) => {
+      const factor = MODELCARD_LEVEL2_RARITY_FACTORS[rarityWeightForPrevalence(item?.prevalence_score)];
+      return runSum + factor ** 2;
+    }, 0),
+    0
+  );
+  return Math.min(
+    24,
+    Math.max(3, Math.sqrt((bandArea * MODELCARD_LEVEL2_TARGET_FILL) / (Math.PI * Math.max(1, areaUnits))))
+  );
 }
 
-function packSemicircleSector(startAngle, endAngle, itemCount, bubbleRadius, seedOffset) {
-  if (itemCount <= 0) {
+function packCircleSectorCollision(startAngle, endAngle, items, radiusForItem) {
+  if (!items.length) {
     return [];
   }
 
-  const clearance = bubbleRadius + MODELCARD_LEVEL2_BUBBLE_GAP / 2;
-  const innerRadius = MODELCARD_LEVEL2_INNER_RADIUS + clearance;
-  const outerRadius = MODELCARD_LEVEL2_OUTER_RADIUS - clearance;
-  const minimumDistance = bubbleRadius * 2 + MODELCARD_LEVEL2_BUBBLE_GAP;
-  const cellSize = minimumDistance;
+  const entries = items.map((item) => ({
+    item,
+    r: radiusForItem(item)
+  }));
+  const maximumBubbleRadius = Math.max(...entries.map((entry) => entry.r));
+  const cellSize = maximumBubbleRadius * 2 + MODELCARD_LEVEL2_BUBBLE_GAP;
+  const midAngle = startAngle + (endAngle - startAngle) / 2;
   const grid = new Map();
   const seats = [];
-  const candidateLimit = Math.max(1200, itemCount * 72);
-  const midAngle = startAngle + (endAngle - startAngle) / 2;
-
   const gridKey = (x, y) => `${x}:${y}`;
-  const hasCollision = (x, y) => {
-    const cellX = Math.floor(x / cellSize);
-    const cellY = Math.floor(y / cellSize);
+
+  const collides = (candidate, bubbleRadius) => {
+    const cellX = Math.floor(candidate.x / cellSize);
+    const cellY = Math.floor(candidate.y / cellSize);
     for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
       for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
-        const candidates = grid.get(gridKey(cellX + offsetX, cellY + offsetY)) || [];
-        for (let index = 0; index < candidates.length; index += 1) {
-          const candidate = candidates[index];
-          if (Math.hypot(candidate.x - x, candidate.y - y) < minimumDistance) {
+        const neighbors = grid.get(gridKey(cellX + offsetX, cellY + offsetY)) || [];
+        for (let index = 0; index < neighbors.length; index += 1) {
+          const neighbor = neighbors[index];
+          if (
+            Math.hypot(candidate.x - neighbor.x, candidate.y - neighbor.y)
+            < bubbleRadius + neighbor.r + MODELCARD_LEVEL2_BUBBLE_GAP
+          ) {
             return true;
           }
         }
@@ -157,84 +164,117 @@ function packSemicircleSector(startAngle, endAngle, itemCount, bubbleRadius, see
     return false;
   };
 
-  for (let candidateIndex = 1; candidateIndex <= candidateLimit && seats.length < itemCount; candidateIndex += 1) {
-    const sequenceIndex = candidateIndex + seedOffset;
-    const radius = Math.sqrt(
-      innerRadius ** 2 + halton(sequenceIndex, 2) * (outerRadius ** 2 - innerRadius ** 2)
-    );
-    const angularMargin = Math.asin(Math.min(0.96, clearance / radius));
-    const usableStart = startAngle + angularMargin;
-    const usableEnd = endAngle - angularMargin;
-    if (usableEnd <= usableStart) {
-      continue;
+  for (let itemIndex = 0; itemIndex < entries.length; itemIndex += 1) {
+    const entry = entries[itemIndex];
+    const clearance = entry.r + MODELCARD_LEVEL2_BUBBLE_GAP / 2;
+    const innerRadius = MODELCARD_LEVEL2_INNER_RADIUS + clearance;
+    const outerRadius = MODELCARD_LEVEL2_OUTER_RADIUS - clearance;
+    const radialStep = Math.max(1.1, Math.min(2.6, entry.r * 0.5));
+    const arcStep = Math.max(1.1, Math.min(2.6, entry.r * 0.5));
+    let selected = null;
+
+    for (let radius = innerRadius; radius <= outerRadius && !selected; radius += radialStep) {
+      const angularMargin = Math.asin(Math.min(0.96, clearance / radius));
+      const minimumAngle = startAngle + angularMargin;
+      const maximumAngle = endAngle - angularMargin;
+      if (maximumAngle <= minimumAngle) {
+        continue;
+      }
+      const angleStep = arcStep / radius;
+      const maximumOffset = Math.ceil((maximumAngle - minimumAngle) / (2 * angleStep));
+
+      for (let offset = 0; offset <= maximumOffset && !selected; offset += 1) {
+        const angles = offset === 0
+          ? [midAngle]
+          : [midAngle - offset * angleStep, midAngle + offset * angleStep];
+        for (let angleIndex = 0; angleIndex < angles.length; angleIndex += 1) {
+          const angle = angles[angleIndex];
+          if (angle < minimumAngle || angle > maximumAngle) {
+            continue;
+          }
+          const point = circlePoint(radius, angle);
+          if (!collides(point, entry.r)) {
+            selected = { ...point, angle, radius, r: entry.r };
+            break;
+          }
+        }
+      }
     }
 
-    const angle = usableStart + halton(sequenceIndex, 3) * (usableEnd - usableStart);
-    const point = semicirclePoint(radius, angle);
-    if (hasCollision(point.x, point.y)) {
-      continue;
+    if (!selected) {
+      return null;
     }
 
-    const seat = {
-      ...point,
-      angle,
-      radius,
-      centerDistance: Math.abs(angle - midAngle)
-    };
-    seats.push(seat);
-    const cellX = Math.floor(point.x / cellSize);
-    const cellY = Math.floor(point.y / cellSize);
+    seats.push(selected);
+    const cellX = Math.floor(selected.x / cellSize);
+    const cellY = Math.floor(selected.y / cellSize);
     const key = gridKey(cellX, cellY);
     const cell = grid.get(key) || [];
-    cell.push(seat);
+    cell.push(selected);
     grid.set(key, cell);
   }
 
-  if (seats.length < itemCount) {
-    return null;
-  }
-
-  return seats.sort((a, b) => {
-    if (a.radius !== b.radius) {
-      return a.radius - b.radius;
-    }
-    if (a.centerDistance !== b.centerDistance) {
-      return a.centerDistance - b.centerDistance;
-    }
-    return a.angle - b.angle;
-  });
+  return seats;
 }
 
-function packSemicircleRuns(runs, totalItems) {
-  const radiusEstimate = estimateBubbleRadius(totalItems);
-  const radiusScales = [1, 0.94, 0.88, 0.82, 0.76, 0.7, 0.64, 0.58, 0.52, 0.46, 0.4];
-  const minimumSectorWeight = Math.max(
-    MODELCARD_LEVEL2_GROUP_MIN_ITEMS,
-    Math.ceil(totalItems * MODELCARD_LEVEL2_GROUP_MIN_SHARE)
-  );
-  const totalSectorWeight = runs.reduce(
-    (sum, run) => sum + Math.max(run.items.length, minimumSectorWeight),
-    0
-  );
+function packCircleSector(startAngle, endAngle, items, radiusForItem) {
+  return packCircleSectorCollision(startAngle, endAngle, items, radiusForItem);
+}
+
+function reverseMinimumSectorAngles(runs, radiusForItem) {
+  const fullCircle = Math.PI * 2;
+  const baseMinimum = fullCircle * MODELCARD_LEVEL2_GROUP_MIN_SHARE;
+  const angles = runs.map((run) => {
+    const centerBubbleRadius = Math.max(...run.items.map(radiusForItem));
+    const centerRadius = MODELCARD_LEVEL2_INNER_RADIUS + centerBubbleRadius + MODELCARD_LEVEL2_BUBBLE_GAP / 2;
+    const bubbleSpan = 2 * Math.asin(Math.min(
+      0.96,
+      (centerBubbleRadius + MODELCARD_LEVEL2_BUBBLE_GAP / 2) / centerRadius
+    ));
+    return Math.max(baseMinimum, bubbleSpan * 1.08);
+  });
+  const total = angles.reduce((sum, angle) => sum + angle, 0);
+  if (total <= fullCircle * 0.92) {
+    return angles;
+  }
+  const scale = (fullCircle * 0.92) / total;
+  return angles.map((angle) => angle * scale);
+}
+
+function packCircleRuns(runs) {
+  const fullCircle = Math.PI * 2;
+  const radiusEstimate = estimateBubbleBaseRadius(runs);
+  const radiusScales = [1, 0.94, 0.88, 0.82, 0.76, 0.7, 0.64, 0.58, 0.52, 0.46, 0.4, 0.34, 0.28, 0.22, 0.18];
 
   for (let radiusIndex = 0; radiusIndex < radiusScales.length; radiusIndex += 1) {
-    const bubbleRadius = radiusEstimate * radiusScales[radiusIndex];
+    const bubbleBaseRadius = radiusEstimate * radiusScales[radiusIndex];
+    const radiusForItem = (item) => bubbleBaseRadius
+      * MODELCARD_LEVEL2_RARITY_FACTORS[rarityWeightForPrevalence(item?.prevalence_score)];
+    const runAreaWeights = runs.map((run) => run.items.reduce(
+      (sum, item) => sum + Math.PI * radiusForItem(item) ** 2,
+      0
+    ));
+    const totalAreaWeight = runAreaWeights.reduce((sum, value) => sum + value, 0);
+    const minimumAngles = reverseMinimumSectorAngles(runs, radiusForItem);
+    const minimumTotal = minimumAngles.reduce((sum, angle) => sum + angle, 0);
+    const remainingAngle = Math.max(0, fullCircle - minimumTotal);
+    const sectorAngles = minimumAngles.map((minimumAngle, index) =>
+      minimumAngle + remainingAngle * (runAreaWeights[index] / Math.max(1, totalAreaWeight))
+    );
     const packedRuns = [];
-    let cumulative = 0;
+    let currentAngle = 0;
     let failed = false;
 
     for (let runIndex = 0; runIndex < runs.length; runIndex += 1) {
       const run = runs[runIndex];
-      const sectorWeight = Math.max(run.items.length, minimumSectorWeight);
-      const startAngle = -Math.PI / 2 + (cumulative / totalSectorWeight) * Math.PI;
-      cumulative += sectorWeight;
-      const endAngle = -Math.PI / 2 + (cumulative / totalSectorWeight) * Math.PI;
-      const seats = packSemicircleSector(
+      const startAngle = currentAngle;
+      currentAngle += sectorAngles[runIndex];
+      const endAngle = runIndex === runs.length - 1 ? fullCircle : currentAngle;
+      const seats = packCircleSector(
         startAngle,
         endAngle,
-        run.items.length,
-        bubbleRadius,
-        97 * (runIndex + 1)
+        run.items,
+        radiusForItem
       );
       if (!seats) {
         failed = true;
@@ -249,11 +289,11 @@ function packSemicircleRuns(runs, totalItems) {
     }
 
     if (!failed) {
-      return { bubbleRadius, packedRuns };
+      return { packedRuns };
     }
   }
 
-  return { bubbleRadius: 1.5, packedRuns: [] };
+  return { packedRuns: [] };
 }
 
 function buildModelcardLevel2Model({
@@ -271,7 +311,7 @@ function buildModelcardLevel2Model({
 
   if (!totalItems) {
     return {
-      kind: 'semicircle-chapter',
+      kind: 'circle-chapter',
       chapterId,
       chapterNo,
       chapter,
@@ -289,9 +329,9 @@ function buildModelcardLevel2Model({
     };
   }
 
-  const { bubbleRadius, packedRuns } = packSemicircleRuns(runs, totalItems);
+  const { packedRuns } = packCircleRuns(runs);
   if (!packedRuns.length) {
-    throw new Error(`Unable to pack chapter ${chapterId} into the modelcard semicircle`);
+    throw new Error(`Unable to pack chapter ${chapterId} into the modelcard circle`);
   }
 
   packedRuns.forEach((run, runIndex) => {
@@ -321,7 +361,7 @@ function buildModelcardLevel2Model({
         level: 1,
         x: seat.x,
         y: seat.y,
-        r: bubbleRadius,
+        r: seat.r,
         concept_id: item?.concept_id || null,
         chapter,
         specialty,
@@ -341,7 +381,7 @@ function buildModelcardLevel2Model({
   });
 
   return {
-    kind: 'semicircle-chapter',
+    kind: 'circle-chapter',
     chapterId,
     chapterNo,
     chapter,
@@ -352,15 +392,14 @@ function buildModelcardLevel2Model({
     separators,
     regions: [
       {
-        id: `SEMICIRCLE-${chapterId}`,
+        id: `CIRCLE-${chapterId}`,
         concept_id: chapterId,
         label: chapter || specialty || chapterId,
         chapter_no: chapterNo,
         centerX: MODELCARD_LEVEL2_CENTER_X,
-        baseY: MODELCARD_LEVEL2_BASE_Y,
+        centerY: MODELCARD_LEVEL2_CENTER_Y,
         innerRadius: MODELCARD_LEVEL2_INNER_RADIUS,
-        outerRadius: MODELCARD_LEVEL2_OUTER_RADIUS,
-        scaleY: MODELCARD_LEVEL2_BASE_Y + 50
+        outerRadius: MODELCARD_LEVEL2_OUTER_RADIUS
       }
     ],
     width: MODELCARD_LEVEL2_WIDTH,
@@ -376,92 +415,12 @@ export function buildLevel2ModelFromPayload(payload) {
   const chapterNo = String(payload?.chapterNo || '').padStart(2, '0');
   const chapter = payload?.chapter ?? null;
   const specialty = payload?.specialty ?? null;
-  const layoutMode = payload?.layoutMode || 'Grouped';
   const blocks = Array.isArray(payload?.blocks) ? payload.blocks : [];
-  const isPrevalenceMatrix = layoutMode === 'Prevalence';
-
-  let tiles = [];
-  let cols = 1;
-  let rows = 1;
-
-  if (isPrevalenceMatrix) {
-    const runs = blocks
-      .map((block) => ({
-        groupId: block.concept_id,
-        frameKind: 'group',
-        chapter,
-        specialty,
-        groupLabel: buildHeadingLabel(block.pt),
-        items: [...(block.items || [])].sort(sortConditionsByPrevalence)
-      }))
-      .filter((run) => run.items.length > 0);
-    runs.sort((a, b) => sortRunsByAveragePrevalence(a, b));
-
-    const layout = layoutRunsByRadialSectors(runs, sortConditionsByPrevalence);
-    tiles = layout.placements.map(({ run, item, x, y }, index) => ({
-      level: 1,
-      x,
-      y,
-      concept_id: item?.concept_id || null,
-      chapter: run.chapter,
-      specialty: run.specialty,
-      isEmpty: !item,
-      placeholder: false,
-      id: item ? `LV2-${item.concept_id}` : `LV2-EMPTY-PREVALENCE-${index}`,
-      frame_group_id: run.groupId,
-      frame_kind: run.frameKind,
-      group_label: run.groupLabel || null
-    }));
-    cols = Math.max(1, layout.cols);
-    rows = Math.max(1, layout.rows);
-  } else {
-    if (layoutMode === 'Modelcard' || layoutMode === 'Packed modelcard' || layoutMode === 'Disease modelcard') {
-      return buildModelcardLevel2Model({
-        chapterId,
-        chapterNo,
-        chapter,
-        specialty,
-        blocks
-      });
-    }
-
-    const optimizeIterations = GROUPED_LEVEL2_HIGH_FIDELITY_CHAPTERS.has(chapterNo)
-      ? GROUPED_LEVEL2_HIGH_FIDELITY_ITERATIONS
-      : GROUPED_LEVEL2_FAST_ITERATIONS;
-    const runs = blocks.map((block) => ({
-      groupId: block.concept_id,
-      frameKind: 'group',
-      chapter,
-      specialty,
-      groupLabel: buildHeadingLabel(block.pt),
-      items: block.items || []
-    }));
-    const layout = layoutRunsBalanced(runs, { optimizeIterations });
-    const placements = redistributePlacementsByCenter(layout.placements, sortConditionsByPrevalence);
-    tiles = placements.map(({ run, item, x, y, isPlaceholder }, index) => ({
-      level: 1,
-      x,
-      y,
-      concept_id: item?.concept_id || null,
-      chapter: run.chapter,
-      specialty: run.specialty,
-      isEmpty: !item,
-      placeholder: Boolean(isPlaceholder),
-      id: item ? `LV2-${item.concept_id}` : `LV2-EMPTY-${run.groupId}-${index}`,
-      frame_group_id: run.groupId,
-      frame_kind: run.frameKind,
-      group_label: run.groupLabel || null
-    }));
-    cols = Math.max(1, layout.cols);
-    rows = Math.max(1, layout.rows);
-  }
-
-  return {
-    kind: 'grid',
+  return buildModelcardLevel2Model({
     chapterId,
-    tiles,
-    cols,
-    rows,
-    outlines: []
-  };
+    chapterNo,
+    chapter,
+    specialty,
+    blocks
+  });
 }

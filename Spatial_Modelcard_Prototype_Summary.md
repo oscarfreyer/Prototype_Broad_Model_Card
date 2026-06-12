@@ -17,7 +17,8 @@ The implementation currently provides:
 - Use-case selection per model, including multiple use-case variants for a model.
 - Demographic lenses for age, sex, and ethnicity.
 - Four map views: `Overall`, `Performance`, `Evidence`, and `Intended use`.
-- Five layout modes: `Modelcard`, `Packed modelcard`, `Disease modelcard`, `Grouped`, and `Prevalence`.
+- Two atlas view modes: `Chapter modelcard` and `Disease modelcard`.
+- One chapter view mode: `Modelcard`.
 - Search by ICD-11 code, concept id, or partial concept name.
 - Details panel that behaves as a compact condition-specific model card.
 - Patient and expert explanation modes in the details panel.
@@ -120,8 +121,7 @@ src/
     admin.css                     Admin styles
   components/
     Controls.jsx                  Header controls, search, breadcrumbs, export
-    AtlasGrid.jsx                 Interactive colored tile atlas
-    AtlasRadial.jsx               Circular atlas and semicircular chapter renderer
+    AtlasRadial.jsx               Circular atlas and circular chapter renderer
     DetailsPanel.jsx              Condition-level model card and exports
   data/
     tableDataset.js               Runtime table loading, normalization, rollups
@@ -131,7 +131,6 @@ src/
   layout/
     atlasLayout.js                Level-1 layout primitives and algorithms
     level2Layout.js               Chapter drill-down layout builder
-    layoutTuning*.js              Layout tuning inputs and generated values
   workers/
     level2LayoutWorker.js         Web worker for level-2 layout computation
   utils/
@@ -139,7 +138,7 @@ src/
     overallTier.js                Overall score availability and grade logic
 public/data/tables/
   atlas-base.json                 Runtime concept hierarchy and axes
-  prevalence-by-code.json         ICD-code prevalence map
+  prevalence_by_code.json         ICD-code prevalence/commonness map
   model-registry.json             Registered models and use-case variants
   models/*.metrics.json           Compact metric payloads per model/use case
 scripts/
@@ -152,12 +151,14 @@ The main app uses `useTableDataset` to load and compose runtime data:
 
 1. `loadTableConfig()` loads:
    - `data/tables/atlas-base.json`
-   - `data/tables/prevalence-by-code.json`
+   - `data/tables/prevalence_by_code.json`
    - `data/tables/model-registry.json`
 2. The model registry is normalized so each model version has a list of use-case variants.
 3. The selected model and use case determine which metrics file is loaded from `data/tables/models`.
 4. `buildTableDataset()` combines base data, prevalence, registry metadata, and selected model metrics into one runtime dataset object.
 5. The app calls `dataset.getMetricRow(conceptId, filters)` to retrieve condition-level rows or generated rollups.
+
+Exact stored demographic combinations are decoded directly. Aggregate fallback is used only when an exact combination is absent from a metrics payload.
 
 Metric filters include:
 
@@ -194,14 +195,14 @@ Top-level condition categories are the primary metric anchors. Deeper level-2 co
 
 ### Prevalence Data
 
-`public/data/tables/prevalence-by-code.json` stores a canonical `ICD code -> prevalence score` map. The atlas uses prevalence for:
+`public/data/tables/prevalence_by_code.json` stores a canonical `ICD code -> commonness tier` map. Supported tier values are `very_rare`, `rare`, `uncommon`, `common`, and `very_common`. Numeric values are rejected by runtime normalization and data validation. The atlas uses prevalence/commonness for:
 
 - prevalence-based layout ordering,
 - rarity labels in tile tooltips,
 - synthetic metric generation,
 - rollup weighting.
 
-Prevalence values are synthetic normalized scores, not real epidemiological prevalence estimates.
+The tier values are relative commonness categories, not literal epidemiological prevalence rates.
 
 ### Model Registry
 
@@ -313,15 +314,9 @@ The current UI labels these screens as `Atlas view` and `Chapter view`.
 
 ### Modelcard Layouts
 
-`Modelcard` renders a circular atlas with one bubble per ICD block inside 21 equal chapter sectors. `Packed modelcard` uses the same block-level content and chapter sectors, but places bubbles continuously rather than on regular rings. Each top-level disease code is assigned a five-band rarity weight from `1` (very rare) to `5` (very common). Packed subchapter bubble area uses a normalized disease-mix score composed of `82%` average rarity weight and `18%` logarithmic disease count, so rarity distribution dominates while larger subchapters retain a smaller size contribution. The global score distribution is divided into quintiles that map to five visibly distinct fixed bubble sizes. Within each chapter, bubbles pack from the smallest size toward the largest without fixed radial bands; collision-aware placement uses the available sector area while preserving that center-out size order. `Disease modelcard` keeps the circular chapter shape, icons, and labels but renders one bubble for each of the 2,400 top-level disease codes. It uses one visibly distinct fixed bubble size per rarity band across the full atlas, with very common diseases largest. Within each chapter, compact radial rows consume diseases in ascending size order, so smaller bubbles naturally occupy the inner rows and larger bubbles follow toward the edge without fixed radial targets or a rarity scale. All three modes use the same semicircular Modelcard layout after chapter drill-down, where bubbles remain equal-sized within a chapter and rarity band controls their common-to-rare position.
+`Chapter modelcard` renders one packed bubble per ICD block inside 21 equal chapter sectors. Each top-level disease code contributes a five-band rarity weight from `1` (very rare) to `5` (very common). Subchapter bubble area uses a normalized disease-mix score composed of `82%` average rarity weight and `18%` logarithmic disease count. `Disease modelcard` keeps the same circular chapter frame but renders one bubble for each top-level disease code. Both layouts place common or larger bubbles toward the center and rare or smaller bubbles toward the edge. Atlas sectors use continuous collision packing, allowing smaller bubbles to fill available gaps between rarity levels instead of enforcing separate radial rows.
 
-### Grouped Layout
-
-`Grouped` layout clusters tiles by ICD block. It preserves ontology grouping and shows optional group borders and labels.
-
-### Prevalence Layout
-
-`Prevalence` layout sorts and places concepts by prevalence-like score. This is intended to make high-prevalence or high-support concepts easier to scan.
+Both atlas layout families drill into the same full-circle chapter `Modelcard` layout. It uses continuous collision packing within area-weighted subchapter sectors while retaining the outer radius, center cutout, metric colors, selection behavior, and tooltips.
 
 ### Worker-Backed Level-2 Layout
 
@@ -333,7 +328,7 @@ Computed level-2 layouts are cached by:
 - layout mode,
 - dataset token.
 
-The cache is cleared when the selected dataset changes.
+The cache is cleared when ontology or prevalence layout inputs change. Changing only the selected model or use case does not invalidate chapter geometry.
 
 ## UI Components
 
@@ -353,9 +348,9 @@ The cache is cleared when the selected dataset changes.
 - back button,
 - full dataset JSON export.
 
-### Atlas Grid
+### Atlas Renderer
 
-`src/components/AtlasGrid.jsx` renders the tile atlas. It handles:
+`src/components/AtlasRadial.jsx` renders the atlas and chapter views. It handles:
 
 - responsive tile sizing with `ResizeObserver`,
 - metric-to-color mapping,
@@ -414,9 +409,9 @@ Available package scripts:
 ```bash
 npm run dev
 npm run build
+npm test
 npm run preview
 npm run build-data-tables
-npm run optimize-layout
 npm run generate-prevalence-by-code
 npm run validate-data-config
 ```
@@ -426,7 +421,6 @@ Important scripts:
 - `scripts/build-data-tables.mjs`: rebuilds runtime atlas, registry, prevalence, and metrics tables from source config and synthetic generation.
 - `scripts/validate-data-config.mjs`: validates source data config before generation.
 - `scripts/generate-prevalence-by-code.mjs`: regenerates prevalence mapping.
-- `scripts/optimize-layout.mjs`: tunes layout parameters.
 - `scripts/regenerate-model-archetypes.mjs`: regenerates synthetic model archetypes.
 - `scripts/migrate-evidence-grading.mjs`: migrates evidence-related metric fields.
 - `scripts/retune-performance-metrics.mjs`: adjusts synthetic performance distributions.
@@ -444,7 +438,7 @@ Development dependencies:
 - Vite 5
 - `@vitejs/plugin-react`
 
-The app is plain JavaScript and CSS. There is no TypeScript, server framework, state-management library, API client, router, or test framework configured.
+The app is plain JavaScript and CSS. Focused data-layer regression tests use the Node.js built-in test runner; there is no TypeScript, server framework, state-management library, API client, router, or browser test framework configured.
 
 ## Strengths of the Current Prototype
 
@@ -464,7 +458,7 @@ The app is plain JavaScript and CSS. There is no TypeScript, server framework, s
 - The app has no backend, persistence, authentication, authorization, audit trail, or approval workflow.
 - Admin generation is file-download based and manual.
 - There is no real evidence ingestion from literature, registries, validation reports, or monitoring systems.
-- There is no automated test suite currently configured.
+- Automated coverage is currently limited to focused data-layer regression tests.
 - There is no formal accessibility, clinical usability, or human-factors validation.
 - Rollup logic is heuristic and should be reviewed before any real governance use.
 - Overall scoring is prototype logic, not a validated clinical risk score.
@@ -514,7 +508,7 @@ The desired end state is:
 - Atlas level: one fixed circular model-card overview divided into equal-area chapter sectors.
 - Each chapter sector: filled with smaller bubbles representing the chapter's child concepts.
 - Chapter identity: visible icon overlay and concise chapter label for fast recognition.
-- Level 2 chapter view: one semicircular parliament-style layout filled with equal-size bubbles for codes/conditions.
+- Level 2 chapter view: one full-circle annular layout filled with rarity-sized bubbles for codes/conditions.
 - Existing semantics: colors still represent `Overall`, `Performance`, `Evidence`, or `Intended use`.
 - Existing interactions: hover tooltips, click selection, search focus, breadcrumb navigation, and details-panel behavior remain intact.
 
@@ -523,7 +517,7 @@ The desired end state is:
 This redesign should not change the source-of-truth data model. The runtime contract should remain:
 
 - `public/data/tables/atlas-base.json` provides concept hierarchy and concept metadata.
-- `public/data/tables/prevalence-by-code.json` provides prevalence-like scores.
+- `public/data/tables/prevalence_by_code.json` provides prevalence-like commonness tiers.
 - `public/data/tables/model-registry.json` provides model/use-case variants.
 - `public/data/tables/models/*.metrics.json` provides compact metric rows.
 - `buildTableDataset()` continues to expose `dataset.getMetricRow(conceptId, filters)`.
@@ -553,7 +547,7 @@ Recommended model fields:
 
 ```js
 {
-  kind: 'radial-atlas' | 'semicircle-chapter' | 'grid',
+  kind: 'radial-atlas' | 'circle-chapter' | 'grid',
   width: number,
   height: number,
   regions: [
@@ -637,19 +631,19 @@ For the first implementation:
 
 This avoids creating a second metric channel that users may misread.
 
-### Level-2 Semicircle Design
+### Level-2 Circle Design
 
-At level 2, render the selected chapter as a parliament-style semicircle:
+At level 2, render the selected chapter as a circular annulus:
 
-- One semicircular bowl fills the available atlas area.
-- Each visible code/condition is represented by one equal-size bubble.
-- Bubbles are placed in curved rows from the center outward.
-- All level-2 bubbles should have the same radius unless there is a later explicit design decision to encode another variable.
-- Blocks can still be represented through grouping arcs, separators, or subtle label bands.
+- One full circle fills the available atlas area, matching the atlas-level visual language.
+- Each visible code/condition is represented by one rarity-sized bubble.
+- Bubbles are placed in curved rows from the center outward within subchapter sectors.
+- Blocks are represented through radial separators and curved perimeter labels.
+- The center opening contains the rarity-size key.
 - The selected condition should retain a clear selected state.
 - Search focus should scroll/focus or flash the matching bubble.
 
-The current level-2 worker can still be used if the semicircle placement is computed as pure data from the chapter payload.
+The current level-2 worker remains responsible for computing the circular placement as pure data from the chapter payload.
 
 ### Rendering Strategy
 
@@ -709,7 +703,7 @@ Once the new layout is validated, the old modes can be hidden or removed in a la
 #### Phase 1: Shape-Aware View Model
 
 - Add a radial layout model for atlas level without changing `DetailsPanel` or data loading.
-- Add a semicircle layout model for level 2 using the existing chapter payload.
+- Add a circular annular layout model for level 2 using the existing chapter payload.
 - Preserve concept ids, group ids, labels, and selection ids.
 - Keep all metric lookup logic in the renderer or shared helper, not in the layout algorithm.
 
@@ -750,9 +744,9 @@ Verification:
 - Clicking bubbles drills into the expected chapter.
 - Tooltips and color mapping match the current grid behavior.
 
-#### Phase 4: Level-2 Semicircle
+#### Phase 4: Level-2 Circle
 
-- Generate equal-size bubble positions for the active chapter.
+- Generate rarity-sized bubble positions around the full circle for the active chapter.
 - Preserve block grouping with subtle separators or group labels.
 - Keep expensive computation in `level2LayoutWorker.js` if needed.
 - Ensure dense chapters remain responsive.
@@ -798,17 +792,17 @@ Expected implementation files:
 
 - `src/App.jsx`: route the selected layout mode to the appropriate view model and renderer.
 - `src/components/AtlasGrid.jsx`: either keep as legacy renderer or extract shared behavior.
-- `src/components/AtlasRadial.jsx`: new SVG renderer for circular and semicircular layouts.
+- `src/components/AtlasRadial.jsx`: SVG renderer for atlas and chapter circular layouts.
 - `src/layout/atlasLayout.js`: add atlas-level radial layout builder.
-- `src/layout/level2Layout.js`: add semicircle layout builder.
-- `src/workers/level2LayoutWorker.js`: support semicircle chapter layout payloads if worker computation remains useful.
+- `src/layout/level2Layout.js`: build the full-circle chapter layout.
+- `src/workers/level2LayoutWorker.js`: compute circle chapter layout payloads off the main thread.
 - `src/styles.css`: add radial renderer styling, SVG focus states, responsive layout polish.
 - `src/components/Controls.jsx`: add or rename layout mode option if introducing `Modelcard`.
 
 Files that should not need source-of-truth changes for the first implementation:
 
 - `public/data/tables/atlas-base.json`
-- `public/data/tables/prevalence-by-code.json`
+- `public/data/tables/prevalence_by_code.json`
 - `public/data/tables/model-registry.json`
 - `public/data/tables/models/*.metrics.json`
 - `src/data/tableDataset.js`
@@ -827,7 +821,7 @@ If any of these source-of-truth files appear necessary to change, the design dec
 - Risk: users misinterpret bubble size as model quality.
   - Mitigation: avoid performance-based sizing; if size varies, document it as prevalence or remove size variation.
 
-- Risk: semicircle layouts become unreadable for chapters with many conditions.
+- Risk: circular layouts become unreadable for chapters with many conditions.
   - Mitigation: equal-size bubbles, scalable SVG, optional zoom/pan later if required.
 
 - Risk: replacing `AtlasGrid` breaks search focus and selection.
@@ -861,7 +855,7 @@ The redesign should be considered successful when:
 - The atlas first impression clearly reads as a model-card-shaped circular overview rather than a rectangular map.
 - Every chapter has an equal-area sector at atlas level.
 - Every chapter sector has a visible icon and concise identity marker.
-- Level 2 uses a semicircular parliament-style bubble layout.
+- Level 2 uses a full-circle annular bubble layout consistent with the atlas view.
 - Metric color semantics remain unchanged.
 - Existing filters, metric views, search, drill-down, selection, details panel, and exports continue to work.
 - The implementation does not alter generated runtime data contracts.

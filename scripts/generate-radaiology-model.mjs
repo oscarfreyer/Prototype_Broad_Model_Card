@@ -7,11 +7,12 @@ import {
   isEvidenceWeakGrade,
   normalizeValidationType
 } from '../src/utils/grading.js';
+import { normalizePrevalenceValue } from '../src/data/prevalenceTiers.js';
 
 const ROOT = process.cwd();
 const TABLES_ROOT = path.join(ROOT, 'public', 'data', 'tables');
 const ATLAS_PATH = path.join(TABLES_ROOT, 'atlas-base.json');
-const PREVALENCE_PATH = path.join(TABLES_ROOT, 'prevalence-by-code.json');
+const PREVALENCE_PATH = path.join(TABLES_ROOT, 'prevalence_by_code.json');
 const REGISTRY_PATH = path.join(TABLES_ROOT, 'model-registry.json');
 const BASE_METRICS_PATH = path.join(TABLES_ROOT, 'models', 'syngpt-2.0.clinician-facing-cdss.metrics.json');
 
@@ -289,7 +290,7 @@ async function readJson(filePath) {
 }
 
 async function writeJson(filePath, payload) {
-  await fs.writeFile(filePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+  await fs.writeFile(filePath, `${JSON.stringify(payload)}\n`, 'utf8');
 }
 
 async function main() {
@@ -322,7 +323,9 @@ async function main() {
       return;
     }
 
-    const prevalence = clamp(Number(prevalenceByCode[conditionId] ?? concept.prevalence_score ?? 0.3), 0.01, 0.99);
+    const prevalence = normalizePrevalenceValue(prevalenceByCode[conditionId], {
+      fallback: Number.isFinite(concept.prevalence_score) ? concept.prevalence_score : 0.3
+    });
     const radiologyRelated = isRadiologyCondition(concept);
     if (radiologyRelated) {
       radiologyConditionCount += 1;

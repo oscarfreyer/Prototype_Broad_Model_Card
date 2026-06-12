@@ -3,6 +3,7 @@ import path from 'node:path';
 import { ICD11_CHAPTER_HIERARCHY } from '../src/data/icd11Hierarchy.js';
 import { ICD11_HIGH_DEPTH_CATEGORIES_BY_BLOCK } from '../src/data/icd11HighDepthCategories.js';
 import { PREVALENCE_DATASET } from '../src/data/config/prevalenceDataset.js';
+import { prevalenceTierForScore } from '../src/data/prevalenceTiers.js';
 
 const DEFAULT_SEED = 20260302;
 
@@ -123,7 +124,7 @@ function main() {
     if (!conditionId || Object.prototype.hasOwnProperty.call(scoresByCode, conditionId)) {
       return;
     }
-    scoresByCode[conditionId] = estimatePrevalenceScore({
+    scoresByCode[conditionId] = prevalenceTierForScore(estimatePrevalenceScore({
       seed,
       chapterNo,
       blockTitle,
@@ -132,7 +133,7 @@ function main() {
       chapterBaseByNo,
       commonRules,
       rareRules
-    });
+    }));
   };
 
   ICD11_CHAPTER_HIERARCHY.forEach((chapter) => {
@@ -181,7 +182,7 @@ export const PREVALENCE_BY_CODE = PREVALENCE_BY_CODE_DATASET.scores_by_code;
 `;
 
   fs.writeFileSync(outputPath, source, 'utf8');
-  console.log(`Wrote ${sortedCodes.length} prevalence scores to ${outputPath}`);
+  console.log(`Wrote ${sortedCodes.length} prevalence tiers to ${outputPath}`);
 }
 
 main();

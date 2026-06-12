@@ -337,48 +337,44 @@ function labelArcPath(region, width, height) {
   return `M ${start.x} ${start.y} A ${region.textRadius} ${region.textRadius} 0 0 ${shouldReverse ? 0 : 1} ${end.x} ${end.y}`;
 }
 
-function semicircleBandPath(region) {
-  const leftOuter = {
-    x: region.centerX - region.outerRadius,
-    y: region.baseY
-  };
-  const rightOuter = {
-    x: region.centerX + region.outerRadius,
-    y: region.baseY
-  };
-  const rightInner = {
-    x: region.centerX + region.innerRadius,
-    y: region.baseY
-  };
-  const leftInner = {
-    x: region.centerX - region.innerRadius,
-    y: region.baseY
-  };
-  return `M ${leftOuter.x} ${leftOuter.y} A ${region.outerRadius} ${region.outerRadius} 0 0 1 ${rightOuter.x} ${rightOuter.y} L ${rightInner.x} ${rightInner.y} A ${region.innerRadius} ${region.innerRadius} 0 0 0 ${leftInner.x} ${leftInner.y} Z`;
+function circleBandPath(region) {
+  const outerTop = polarPoint(region.outerRadius, 0, region.centerX, region.centerY);
+  const outerBottom = polarPoint(region.outerRadius, Math.PI, region.centerX, region.centerY);
+  const innerTop = polarPoint(region.innerRadius, 0, region.centerX, region.centerY);
+  const innerBottom = polarPoint(region.innerRadius, Math.PI, region.centerX, region.centerY);
+  return `M ${outerTop.x} ${outerTop.y} A ${region.outerRadius} ${region.outerRadius} 0 1 1 ${outerBottom.x} ${outerBottom.y} A ${region.outerRadius} ${region.outerRadius} 0 1 1 ${outerTop.x} ${outerTop.y} L ${innerTop.x} ${innerTop.y} A ${region.innerRadius} ${region.innerRadius} 0 1 0 ${innerBottom.x} ${innerBottom.y} A ${region.innerRadius} ${region.innerRadius} 0 1 0 ${innerTop.x} ${innerTop.y} Z`;
 }
 
 function radialLinePoints(region, angle) {
   return {
-    start: polarPoint(region.innerRadius, angle, region.centerX, region.baseY),
-    end: polarPoint(region.outerRadius, angle, region.centerX, region.baseY)
+    start: polarPoint(region.innerRadius, angle, region.centerX, region.centerY),
+    end: polarPoint(region.outerRadius, angle, region.centerX, region.centerY)
   };
 }
 
-function semicircleLabelArcPath(group, region) {
+function circleLabelArcPath(group, region) {
   const anglePadding = Math.min(0.018, Math.max(0.004, (group.endAngle - group.startAngle) * 0.08));
+  const midAngle = group.startAngle + (group.endAngle - group.startAngle) / 2;
+  const halfSpan = Math.min(
+    Math.max(0.01, (group.endAngle - group.startAngle) / 2 - anglePadding),
+    0.46
+  );
+  const startAngle = midAngle - halfSpan;
+  const endAngle = midAngle + halfSpan;
+  const shouldReverse = midAngle > Math.PI / 2 && midAngle < Math.PI * 1.5;
   const start = polarPoint(
     group.textRadius,
-    group.startAngle + anglePadding,
+    shouldReverse ? endAngle : startAngle,
     region.centerX,
-    region.baseY
+    region.centerY
   );
   const end = polarPoint(
     group.textRadius,
-    group.endAngle - anglePadding,
+    shouldReverse ? startAngle : endAngle,
     region.centerX,
-    region.baseY
+    region.centerY
   );
-  return `M ${start.x} ${start.y} A ${group.textRadius} ${group.textRadius} 0 0 1 ${end.x} ${end.y}`;
+  return `M ${start.x} ${start.y} A ${group.textRadius} ${group.textRadius} 0 0 ${shouldReverse ? 0 : 1} ${end.x} ${end.y}`;
 }
 
 function ChapterIcon({ icon }) {
@@ -591,7 +587,7 @@ function AtlasRadial({
   }
 
   const isAtlas = viewModel.kind === 'radial-atlas';
-  const isSemicircle = viewModel.kind === 'semicircle-chapter';
+  const isChapterCircle = viewModel.kind === 'circle-chapter';
   const markerLabel = chapterMarkerMode === 'icons' ? 'Icons' : 'Numbers';
 
   return (
@@ -631,12 +627,12 @@ function AtlasRadial({
 
       <div className="atlas-radial-host" onClick={handleBackgroundClick}>
         <svg
-          className={`atlas-radial-svg ${isAtlas ? 'atlas-radial-svg-atlas' : 'atlas-radial-svg-semicircle'}`}
+          className={`atlas-radial-svg ${isAtlas ? 'atlas-radial-svg-atlas' : 'atlas-radial-svg-circle'}`}
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label={isAtlas ? 'Circular ICD-11 modelcard atlas' : 'Semicircular ICD-11 chapter modelcard'}
+          aria-label={isAtlas ? 'Circular ICD-11 modelcard atlas' : 'Circular ICD-11 chapter modelcard'}
         >
-          {isAtlas || (isSemicircle && regions[0]) ? (
+          {isAtlas || (isChapterCircle && regions[0]) ? (
             <defs>
               {isAtlas
                 ? regions.map((region) => (
@@ -646,7 +642,7 @@ function AtlasRadial({
                     <path
                       key={`${group.id}-text-path`}
                       id={`chapter-group-label-${index}`}
-                      d={semicircleLabelArcPath(group, regions[0])}
+                      d={circleLabelArcPath(group, regions[0])}
                     />
                   ))}
             </defs>
@@ -663,14 +659,28 @@ function AtlasRadial({
               ))
             : null}
 
-          {isSemicircle && regions[0] ? (
-            <path
-              className={`atlas-radial-semicircle-frame${showGroupBorders ? ' show-border' : ''}`}
-              d={semicircleBandPath(regions[0])}
-            />
+          {isChapterCircle && regions[0] ? (
+            <>
+              {groups.map((group, index) => (
+                <path
+                  key={`${group.id}-sector`}
+                  className={`atlas-radial-sector${showGroupBorders ? ' show-border' : ''}`}
+                  d={sectorPath({
+                    ...group,
+                    innerRadius: regions[0].innerRadius,
+                    outerRadius: regions[0].outerRadius
+                  }, width, height)}
+                  fill={index % 2 === 0 ? '#f8fbfd' : '#eef5f9'}
+                />
+              ))}
+              <path
+                className={`atlas-radial-circle-frame${showGroupBorders ? ' show-border' : ''}`}
+                d={circleBandPath(regions[0])}
+              />
+            </>
           ) : null}
 
-          {showGroupBorders && isSemicircle && regions[0]
+          {showGroupBorders && isChapterCircle && regions[0]
             ? (
                 <>
                   {separators.map((separator) => {
@@ -730,7 +740,7 @@ function AtlasRadial({
               ))
             : null}
 
-          {showGroupBorders && isSemicircle && regions[0] ? (
+          {showGroupBorders && isChapterCircle && regions[0] ? (
             <g className="atlas-radial-chapter-label" aria-hidden="true">
               <text x={width / 2} y="42" textAnchor="middle">
                 {regions[0].label}
@@ -785,54 +795,6 @@ function AtlasRadial({
             })}
           </g>
 
-          {isSemicircle && regions[0] ? (
-            <g className="atlas-radial-prevalence-scale" aria-label="Prevalence scale">
-              <line
-                x1={regions[0].centerX - regions[0].outerRadius}
-                y1={regions[0].scaleY}
-                x2={regions[0].centerX - regions[0].innerRadius}
-                y2={regions[0].scaleY}
-              />
-              <line
-                x1={regions[0].centerX + regions[0].innerRadius}
-                y1={regions[0].scaleY}
-                x2={regions[0].centerX + regions[0].outerRadius}
-                y2={regions[0].scaleY}
-              />
-              {[
-                regions[0].centerX - regions[0].outerRadius,
-                regions[0].centerX - regions[0].innerRadius,
-                regions[0].centerX + regions[0].innerRadius,
-                regions[0].centerX + regions[0].outerRadius
-              ].map((x) => (
-                <line
-                  key={`scale-tick-${x}`}
-                  className="atlas-radial-prevalence-scale-tick"
-                  x1={x}
-                  y1={regions[0].scaleY - 8}
-                  x2={x}
-                  y2={regions[0].scaleY + 8}
-                />
-              ))}
-              <text
-                x={regions[0].centerX - regions[0].outerRadius}
-                y={regions[0].scaleY + 30}
-                textAnchor="start"
-              >
-                Rarer
-              </text>
-              <text x={regions[0].centerX} y={regions[0].scaleY + 30} textAnchor="middle">
-                More common
-              </text>
-              <text
-                x={regions[0].centerX + regions[0].outerRadius}
-                y={regions[0].scaleY + 30}
-                textAnchor="end"
-              >
-                Rarer
-              </text>
-            </g>
-          ) : null}
         </svg>
       </div>
 

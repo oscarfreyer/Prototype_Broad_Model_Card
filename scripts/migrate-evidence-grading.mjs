@@ -8,12 +8,13 @@ import {
   isEvidenceWeakGrade,
   normalizeValidationType
 } from '../src/utils/grading.js';
+import { normalizePrevalenceValue } from '../src/data/prevalenceTiers.js';
 
 const ROOT = process.cwd();
 const TABLES_ROOT = path.join(ROOT, 'public', 'data', 'tables');
 const MODELS_DIR = path.join(TABLES_ROOT, 'models');
 const ATLAS_PATH = path.join(TABLES_ROOT, 'atlas-base.json');
-const PREVALENCE_PATH = path.join(TABLES_ROOT, 'prevalence-by-code.json');
+const PREVALENCE_PATH = path.join(TABLES_ROOT, 'prevalence_by_code.json');
 
 const NEW_ROW_FORMAT = [
   'perf',
@@ -66,7 +67,7 @@ async function readJson(filePath) {
 }
 
 async function writeJson(filePath, payload) {
-  await fs.writeFile(filePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+  await fs.writeFile(filePath, `${JSON.stringify(payload)}\n`, 'utf8');
 }
 
 function normalizeTuple({
@@ -199,11 +200,9 @@ async function main() {
 
     Object.keys(rowsByConditionId).forEach((conditionId) => {
       const concept = conceptById.get(conditionId);
-      const prevalence = Number.isFinite(prevalenceByCode[conditionId])
-        ? prevalenceByCode[conditionId]
-        : Number.isFinite(concept?.prevalence_score)
-          ? concept.prevalence_score
-          : 0.3;
+      const prevalence = normalizePrevalenceValue(prevalenceByCode[conditionId], {
+        fallback: Number.isFinite(concept?.prevalence_score) ? concept.prevalence_score : 0.3
+      });
       const tuples = Array.isArray(rowsByConditionId[conditionId]) ? rowsByConditionId[conditionId] : [];
       rowsByConditionId[conditionId] = tuples.map((tuple, index) =>
         normalizeTuple({

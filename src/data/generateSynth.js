@@ -3,6 +3,7 @@ import { ICD11_HIGH_DEPTH_CATEGORIES_BY_BLOCK } from './icd11HighDepthCategories
 import { DEFAULT_MODEL_VERSION, MODEL_EFFECTS_BY_VERSION, MODEL_VERSION_OPTIONS } from './config/modelRegistry.js';
 import { PREVALENCE_BY_CODE, PREVALENCE_BY_CODE_DATASET } from './config/prevalenceByCode.js';
 import { validateDataConfig } from './config/validateDataConfig.js';
+import { normalizePrevalenceValue } from './prevalenceTiers.js';
 import {
   EVIDENCE_GRADE_SCORES,
   VALIDATION_TYPE_SCORES,
@@ -123,11 +124,15 @@ function round(value, digits = 3) {
 }
 
 function prevalenceScoreForCode(conditionId) {
-  const value = PREVALENCE_BY_CODE[conditionId];
+  const value = normalizePrevalenceValue(PREVALENCE_BY_CODE[conditionId], {
+    min: PREVALENCE_BY_CODE_DATASET.min_score,
+    max: PREVALENCE_BY_CODE_DATASET.max_score,
+    fallback: null
+  });
   if (!Number.isFinite(value)) {
     throw new Error(`Missing prevalence score for condition code "${conditionId}" in ${PREVALENCE_BY_CODE_DATASET.dataset_id}.`);
   }
-  return round(clamp(value, PREVALENCE_BY_CODE_DATASET.min_score, PREVALENCE_BY_CODE_DATASET.max_score), 4);
+  return round(value, 4);
 }
 
 function shuffleArray(values, rng) {
