@@ -392,6 +392,7 @@ function SearchResults({ searchQuery, searchMatches, onSearchSelect }) {
 }
 
 function DetailsPanel({
+  isExpertMode = false,
   concept,
   conceptPath,
   metricRow,
@@ -400,10 +401,10 @@ function DetailsPanel({
   searchMatches,
   onSearchSelect
 }) {
-  const [audienceMode, setAudienceMode] = useState(AUDIENCE_PATIENT);
+  const audienceMode = isExpertMode ? AUDIENCE_EXPERT : AUDIENCE_PATIENT;
   const [expandedMetricId, setExpandedMetricId] = useState(null);
   const [expandedWarningMap, setExpandedWarningMap] = useState({});
-  const showSearchMatches = searchMatches.length > 1;
+  const showSearchMatches = isExpertMode && searchMatches.length > 1;
 
   useEffect(() => {
     setExpandedMetricId(null);
@@ -423,15 +424,13 @@ function DetailsPanel({
 
   if (!concept || !metricRow) {
     return (
-      <div className="details-panel">
-        <h2>Details</h2>
-        <SearchResults
-          searchQuery={searchQuery}
-          searchMatches={searchMatches}
-          onSearchSelect={onSearchSelect}
-        />
+      <div className="details-panel details-empty-panel">
+        <h2>Select a condition</h2>
+        {isExpertMode ? (
+          <SearchResults searchQuery={searchQuery} searchMatches={searchMatches} onSearchSelect={onSearchSelect} />
+        ) : null}
         {!showSearchMatches ? (
-          <p className="empty-state">Click a tile to inspect the ICD-11 concept, model card, and safeguards.</p>
+          <p className="empty-state">Model quality, evidence, intended-use fit, and safeguards appear here.</p>
         ) : null}
       </div>
     );
@@ -699,32 +698,14 @@ function DetailsPanel({
   };
 
   return (
-    <div className="details-panel">
+    <div className="details-panel" data-ui-mode={isExpertMode ? 'expert' : 'simple'}>
       <div className="details-heading-row">
-        <h2>Details</h2>
-        <div className="audience-switch" role="tablist" aria-label="Audience view">
-          <button
-            type="button"
-            className={`audience-switch-btn ${audienceMode === AUDIENCE_PATIENT ? 'active' : ''}`}
-            onClick={() => setAudienceMode(AUDIENCE_PATIENT)}
-          >
-            Patient view
-          </button>
-          <button
-            type="button"
-            className={`audience-switch-btn ${audienceMode === AUDIENCE_EXPERT ? 'active' : ''}`}
-            onClick={() => setAudienceMode(AUDIENCE_EXPERT)}
-          >
-            Expert view
-          </button>
-        </div>
+        <h2>Model card</h2>
       </div>
 
-      <SearchResults
-        searchQuery={searchQuery}
-        searchMatches={searchMatches}
-        onSearchSelect={onSearchSelect}
-      />
+      {isExpertMode ? (
+        <SearchResults searchQuery={searchQuery} searchMatches={searchMatches} onSearchSelect={onSearchSelect} />
+      ) : null}
 
       <div className="panel-section panel-card details-intro-card">
         <div className="identity-grid">
@@ -732,10 +713,12 @@ function DetailsPanel({
             <span className="identity-label">Code</span>
             <span className="identity-value">{codeLabel}</span>
           </div>
-          <div className="identity-item">
-            <span className="identity-label">Block</span>
-            <span className="identity-value">{blockLabel}</span>
-          </div>
+          {isExpertMode ? (
+            <div className="identity-item">
+              <span className="identity-label">Block</span>
+              <span className="identity-value">{blockLabel}</span>
+            </div>
+          ) : null}
         </div>
 
         <div className="identity-item full-width">
@@ -755,7 +738,7 @@ function DetailsPanel({
         ) : null}
       </div>
 
-      <div className="panel-section panel-card details-context-card">
+      {isExpertMode ? <div className="panel-section panel-card details-context-card">
         <div className="details-context-stack">
           <div className="details-context-row">
             <span className="identity-label">Model</span>
@@ -770,7 +753,7 @@ function DetailsPanel({
             <span className="identity-value">{populationLabel}</span>
           </div>
         </div>
-      </div>
+      </div> : null}
 
       <div className="panel-section">
         <h3>Model Card</h3>
@@ -867,7 +850,7 @@ function DetailsPanel({
         </ul>
       </div>
 
-      <div className="panel-section export-section">
+      {isExpertMode ? <div className="panel-section export-section">
         <h3>Export</h3>
         <p className="text-note">Export this detailed model card as a JSON file or PDF file.</p>
         <div className="export-actions">
@@ -878,7 +861,7 @@ function DetailsPanel({
             Export PDF
           </button>
         </div>
-      </div>
+      </div> : null}
     </div>
   );
 }

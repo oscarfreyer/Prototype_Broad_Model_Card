@@ -4,7 +4,7 @@ const NO_DATA = {
   id: 'NO_DATA',
   grade: null,
   label: 'No overall score',
-  color: '#d8dde4',
+  color: '#d5dde5',
   score: null,
   reason: 'no_data'
 };
@@ -42,7 +42,7 @@ export function getOverallTier(metricRow) {
     id: overall.grade,
     grade: overall.grade,
     label: overall.grade,
-    color: GRADE_COLORS[overall.grade] || '#d8dde4',
+    color: GRADE_COLORS[overall.grade] || '#d5dde5',
     score: overall.score,
     reason: null
   };

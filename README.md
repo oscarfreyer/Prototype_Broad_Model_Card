@@ -1,4 +1,4 @@
-# Project Spatial Modelcard
+# Project Broad Modelcard
 
 A Vite + React app for exploring a synthetic ICD-11 modelcard atlas.
 

@@ -16,7 +16,7 @@ const TOOLTIP_EDGE_PAD_PX = 12;
 const GRADE_LEGEND_ORDER = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 const INTENDED_USE_COLORS = {
-  out_of_scope: '#d8dde4',
+  out_of_scope: '#d5dde5',
   partially_in_scope: '#a9cfba',
   in_scope: '#2f7b51'
 };
@@ -60,20 +60,20 @@ function tileBackground({ tile, metricRow, viewMode }) {
   if (viewMode === 'Performance') {
     const perfGrade = performanceGradeFromPerf(metricRow?.perf);
     if (!perfGrade) {
-      return '#d8dde4';
+      return '#d5dde5';
     }
-    return GRADE_COLORS[perfGrade] || '#d8dde4';
+    return GRADE_COLORS[perfGrade] || '#d5dde5';
   }
 
   if (viewMode === 'Evidence') {
-    return metricRow?.evidence_grade ? GRADE_COLORS[metricRow.evidence_grade] || '#d8dde4' : '#d8dde4';
+    return metricRow?.evidence_grade ? GRADE_COLORS[metricRow.evidence_grade] || '#d5dde5' : '#d5dde5';
   }
 
   if (viewMode === 'Intended use') {
     return intendedUseColor(metricRow);
   }
 
-  return metricRow?.in_intended_use ? '#7fa5be' : '#d8dde4';
+  return metricRow?.in_intended_use ? '#7fa5be' : '#d5dde5';
 }
 
 function colorGuideText(viewMode) {
@@ -105,14 +105,14 @@ function legendItems(viewMode) {
     return [
       ...GRADE_LEGEND_ORDER.map((grade) => ({
         id: `overall-grade-${grade}`,
-        color: GRADE_COLORS[grade] || '#d8dde4',
-        label: `Grade ${grade}`,
+        color: GRADE_COLORS[grade] || '#d5dde5',
+        label: `Level ${grade}`,
         detail: `Overall score ${ranges[grade]}`
       })),
       {
         id: 'overall-no-score',
-        color: '#d8dde4',
-        label: 'No overall score',
+        color: '#d5dde5',
+        label: 'No level',
         detail: 'Out of scope or missing performance/evidence inputs'
       }
     ];
@@ -130,14 +130,14 @@ function legendItems(viewMode) {
     return [
       ...GRADE_LEGEND_ORDER.map((grade) => ({
         id: `performance-grade-${grade}`,
-        color: GRADE_COLORS[grade] || '#d8dde4',
-        label: `Grade ${grade}`,
+        color: GRADE_COLORS[grade] || '#d5dde5',
+        label: `Level ${grade}`,
         detail: `Performance score ${ranges[grade]}`
       })),
       {
         id: 'performance-no-score',
-        color: '#d8dde4',
-        label: 'No performance data',
+        color: '#d5dde5',
+        label: 'No level',
         detail: 'Performance metric is unavailable'
       }
     ];
@@ -155,14 +155,14 @@ function legendItems(viewMode) {
     return [
       ...GRADE_LEGEND_ORDER.map((grade) => ({
         id: `evidence-grade-${grade}`,
-        color: GRADE_COLORS[grade] || '#d8dde4',
-        label: `Grade ${grade}`,
+        color: GRADE_COLORS[grade] || '#d5dde5',
+        label: `Level ${grade}`,
         detail: `Evidence signal ${ranges[grade]}`
       })),
       {
         id: 'evidence-no-score',
-        color: '#d8dde4',
-        label: 'No evidence data',
+        color: '#d5dde5',
+        label: 'No level',
         detail: 'Evidence grade is unavailable'
       }
     ];
@@ -191,7 +191,7 @@ function legendItems(viewMode) {
     ];
   }
 
-  return [{ id: 'default-no-score', color: '#d8dde4', label: 'No data', detail: 'Metric unavailable' }];
+  return [{ id: 'default-no-score', color: '#d5dde5', label: 'No level', detail: 'Metric unavailable' }];
 }
 
 function overallNoScoreReasonLabel(reason) {
@@ -337,6 +337,20 @@ function labelArcPath(region, width, height) {
   return `M ${start.x} ${start.y} A ${region.textRadius} ${region.textRadius} 0 0 ${shouldReverse ? 0 : 1} ${end.x} ${end.y}`;
 }
 
+function atlasLabelRegion(region) {
+  return {
+    ...region,
+    textRadius: region.outerRadius + 28
+  };
+}
+
+function atlasIconPoint(region, width, height) {
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const angle = region.startAngle + (region.endAngle - region.startAngle) / 2;
+  return polarPoint(region.outerRadius - 30, angle, centerX, centerY);
+}
+
 function circleBandPath(region) {
   const outerTop = polarPoint(region.outerRadius, 0, region.centerX, region.centerY);
   const outerBottom = polarPoint(region.outerRadius, Math.PI, region.centerX, region.centerY);
@@ -362,19 +376,20 @@ function circleLabelArcPath(group, region) {
   const startAngle = midAngle - halfSpan;
   const endAngle = midAngle + halfSpan;
   const shouldReverse = midAngle > Math.PI / 2 && midAngle < Math.PI * 1.5;
+  const textRadius = region.outerRadius + 28;
   const start = polarPoint(
-    group.textRadius,
+    textRadius,
     shouldReverse ? endAngle : startAngle,
     region.centerX,
     region.centerY
   );
   const end = polarPoint(
-    group.textRadius,
+    textRadius,
     shouldReverse ? startAngle : endAngle,
     region.centerX,
     region.centerY
   );
-  return `M ${start.x} ${start.y} A ${group.textRadius} ${group.textRadius} 0 0 ${shouldReverse ? 0 : 1} ${end.x} ${end.y}`;
+  return `M ${start.x} ${start.y} A ${textRadius} ${textRadius} 0 0 ${shouldReverse ? 0 : 1} ${end.x} ${end.y}`;
 }
 
 function ChapterIcon({ icon }) {
@@ -479,6 +494,7 @@ function AtlasRadial({
   metricGetter,
   metricFilters,
   viewMode,
+  isExpertMode = false,
   selectedTileId,
   showGroupBorders = true,
   focusTileId,
@@ -589,17 +605,22 @@ function AtlasRadial({
   const isAtlas = viewModel.kind === 'radial-atlas';
   const isChapterCircle = viewModel.kind === 'circle-chapter';
   const markerLabel = chapterMarkerMode === 'icons' ? 'Icons' : 'Numbers';
+  const effectiveShowGroupBorders = isExpertMode ? showGroupBorders : true;
+  const effectiveChapterMarkerMode = isExpertMode ? chapterMarkerMode : 'icons';
 
   return (
     <div className="atlas-grid-wrapper atlas-radial-wrapper">
-      <section className="atlas-color-guide" aria-label={`${viewMode} map color guide`}>
+      <section
+        className={`atlas-color-guide ${isExpertMode ? 'expert' : 'simple'}`}
+        aria-label={`${viewMode} legend`}
+      >
         <div className="atlas-color-guide-header">
           <div className="atlas-color-guide-title-wrap">
-            <h2 className="atlas-color-guide-title">Map Color Guide</h2>
-            <p className="atlas-color-guide-description">{colorGuideText(viewMode)}</p>
+            <h2 className="atlas-color-guide-title">Legend</h2>
+            {isExpertMode ? <p className="atlas-color-guide-description">{colorGuideText(viewMode)}</p> : null}
           </div>
           <div className="atlas-radial-guide-actions">
-            {isAtlas ? (
+            {isAtlas && isExpertMode ? (
               <button
                 type="button"
                 className="toggle-btn compact atlas-marker-toggle"
@@ -609,7 +630,6 @@ function AtlasRadial({
                 {markerLabel}
               </button>
             ) : null}
-            <div className="atlas-color-guide-mode">View: {viewMode}</div>
           </div>
         </div>
         <ul className="atlas-color-guide-list">
@@ -618,7 +638,7 @@ function AtlasRadial({
               <span className="atlas-color-guide-swatch" style={{ backgroundColor: item.color }} aria-hidden="true" />
               <div className="atlas-color-guide-item-copy">
                 <div className="atlas-color-guide-item-label">{item.label}</div>
-                <div className="atlas-color-guide-item-detail">{item.detail}</div>
+                {isExpertMode ? <div className="atlas-color-guide-item-detail">{item.detail}</div> : null}
               </div>
             </li>
           ))}
@@ -636,7 +656,11 @@ function AtlasRadial({
             <defs>
               {isAtlas
                 ? regions.map((region) => (
-                    <path key={`${region.id}-text-path`} id={`${region.id}-text-path`} d={labelArcPath(region, width, height)} />
+                    <path
+                      key={`${region.id}-text-path`}
+                      id={`${region.id}-text-path`}
+                      d={labelArcPath(atlasLabelRegion(region), width, height)}
+                    />
                   ))
                 : groups.map((group, index) => (
                     <path
@@ -652,7 +676,7 @@ function AtlasRadial({
             ? regions.map((region, index) => (
                 <path
                   key={region.id}
-                  className={`atlas-radial-sector${showGroupBorders ? ' show-border' : ''}`}
+                  className={`atlas-radial-sector${effectiveShowGroupBorders ? ' show-border' : ''}`}
                   d={sectorPath(region, width, height)}
                   fill={index % 2 === 0 ? '#f8fbfd' : '#eef5f9'}
                 />
@@ -664,7 +688,7 @@ function AtlasRadial({
               {groups.map((group, index) => (
                 <path
                   key={`${group.id}-sector`}
-                  className={`atlas-radial-sector${showGroupBorders ? ' show-border' : ''}`}
+                  className={`atlas-radial-sector${effectiveShowGroupBorders ? ' show-border' : ''}`}
                   d={sectorPath({
                     ...group,
                     innerRadius: regions[0].innerRadius,
@@ -674,13 +698,13 @@ function AtlasRadial({
                 />
               ))}
               <path
-                className={`atlas-radial-circle-frame${showGroupBorders ? ' show-border' : ''}`}
+                className={`atlas-radial-circle-frame${effectiveShowGroupBorders ? ' show-border' : ''}`}
                 d={circleBandPath(regions[0])}
               />
             </>
           ) : null}
 
-          {showGroupBorders && isChapterCircle && regions[0]
+          {effectiveShowGroupBorders && isChapterCircle && regions[0]
             ? (
                 <>
                   {separators.map((separator) => {
@@ -708,39 +732,59 @@ function AtlasRadial({
               )
             : null}
 
-          {showGroupBorders && isAtlas
-            ? regions.map((region) => (
-                <g key={`${region.id}-label`} className="atlas-radial-region-label">
-                  <text className="atlas-radial-curved-label">
-                    <textPath href={`#${region.id}-text-path`} startOffset="50%" textAnchor="middle">
-                      {region.short_label}
-                    </textPath>
-                  </text>
-                  {chapterMarkerMode === 'icons' ? (
-                    <svg
-                      x={region.markerX - 22}
-                      y={region.markerY - 22}
-                      width="44"
-                      height="44"
-                      viewBox="0 0 24 24"
-                      className="atlas-radial-region-icon"
-                      aria-hidden="true"
-                    >
-                      <g fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                        <ChapterIcon icon={region.icon} />
-                      </g>
-                    </svg>
-                  ) : (
-                    <text className="atlas-radial-region-number" x={region.markerX} y={region.markerY} textAnchor="middle">
-                      {region.chapter_no}
+          {effectiveShowGroupBorders && isAtlas
+            ? regions.map((region) => {
+                const iconPoint = atlasIconPoint(region, width, height);
+                return (
+                  <g key={`${region.id}-label`} className="atlas-radial-region-label">
+                    <text className="atlas-radial-curved-label">
+                      <textPath href={`#${region.id}-text-path`} startOffset="50%" textAnchor="middle">
+                        {region.short_label}
+                      </textPath>
                     </text>
-                  )}
-                  <title>{region.label_full}</title>
-                </g>
-              ))
+                    {effectiveChapterMarkerMode === 'icons' ? (
+                      <svg
+                        x={iconPoint.x - 20}
+                        y={iconPoint.y - 20}
+                        width="40"
+                        height="40"
+                        viewBox="0 0 24 24"
+                        className="atlas-radial-region-icon"
+                        aria-hidden="true"
+                      >
+                        <circle className="atlas-radial-region-icon-bg" cx="12" cy="12" r="10.8" />
+                        <g
+                          className="atlas-radial-region-icon-glyph"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          transform="translate(12 12) scale(0.82) translate(-12 -12)"
+                        >
+                          <ChapterIcon icon={region.icon} />
+                        </g>
+                      </svg>
+                    ) : (
+                      <text className="atlas-radial-region-number" x={iconPoint.x} y={iconPoint.y + 6} textAnchor="middle">
+                        {region.chapter_no}
+                      </text>
+                    )}
+                    <title>{region.label_full}</title>
+                  </g>
+                );
+              })
             : null}
 
-          {showGroupBorders && isChapterCircle && regions[0] ? (
+          {effectiveShowGroupBorders && isAtlas ? (
+            <g className="atlas-radial-chapter-label" aria-hidden="true">
+              <text x={width / 2} y="42" textAnchor="middle">
+                ICD-11 Atlas
+              </text>
+            </g>
+          ) : null}
+
+          {effectiveShowGroupBorders && isChapterCircle && regions[0] ? (
             <g className="atlas-radial-chapter-label" aria-hidden="true">
               <text x={width / 2} y="42" textAnchor="middle">
                 {regions[0].label}
@@ -756,41 +800,51 @@ function AtlasRadial({
               const radius = Math.max(0.75, Number(tile.r) || 5);
 
               return (
-                <circle
-                  key={tile.id}
-                  ref={(node) => {
-                    if (node) {
-                      tileRefs.current.set(tile.id, node);
-                    } else {
-                      tileRefs.current.delete(tile.id);
-                    }
-                  }}
-                  className={`atlas-radial-node${isInteractive ? ' interactive' : ' empty'}${isSelected ? ' selected' : ''}${isFlashing ? ' flash' : ''}`}
-                  cx={tile.x}
-                  cy={tile.y}
-                  r={radius}
-                  fill={backgroundColor}
-                  role={isInteractive ? 'button' : undefined}
-                  tabIndex={isInteractive ? 0 : -1}
-                  aria-label={`${concept?.pt ?? 'Empty node'} in ${isAtlas ? 'atlas' : 'chapter'} modelcard view`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (isInteractive) {
-                      onTileSelect(tile);
-                    }
-                  }}
-                  onKeyDown={(event) => {
-                    if (!isInteractive) {
-                      return;
-                    }
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      onTileSelect(tile);
-                    }
-                  }}
-                  onMouseEnter={(event) => showTooltip(event, tile, concept, metricRow, prevalence)}
-                  onMouseLeave={hideTooltip}
-                />
+                <g key={tile.id} className="atlas-radial-node-wrap">
+                  {isSelected || isFlashing ? (
+                    <circle
+                      className={`atlas-radial-node-halo${isSelected ? ' selected' : ''}${isFlashing ? ' flash' : ''}`}
+                      cx={tile.x}
+                      cy={tile.y}
+                      r={radius + 6}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <circle
+                    ref={(node) => {
+                      if (node) {
+                        tileRefs.current.set(tile.id, node);
+                      } else {
+                        tileRefs.current.delete(tile.id);
+                      }
+                    }}
+                    className={`atlas-radial-node${isInteractive ? ' interactive' : ' empty'}${isSelected ? ' selected' : ''}${isFlashing ? ' flash' : ''}`}
+                    cx={tile.x}
+                    cy={tile.y}
+                    r={radius}
+                    fill={backgroundColor}
+                    role={isInteractive ? 'button' : undefined}
+                    tabIndex={isInteractive ? 0 : -1}
+                    aria-label={`${concept?.pt ?? 'Empty node'} in ${isAtlas ? 'atlas' : 'chapter'} modelcard view`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (isInteractive) {
+                        onTileSelect(tile);
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (!isInteractive) {
+                        return;
+                      }
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onTileSelect(tile);
+                      }
+                    }}
+                    onMouseEnter={(event) => showTooltip(event, tile, concept, metricRow, prevalence)}
+                    onMouseLeave={hideTooltip}
+                  />
+                </g>
               );
             })}
           </g>

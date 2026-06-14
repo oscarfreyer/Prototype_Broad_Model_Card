@@ -1,8 +1,8 @@
-# Spatial Modelcard Prototype Summary
+# Broad Modelcard Prototype Summary
 
 ## Executive Summary
 
-Spatial Modelcard is a Vite and React prototype for exploring healthcare AI model behavior across an ICD-11 disease atlas. The prototype reframes a model card from a static document into an interactive map: users select a model, use case, demographic lens, and metric view, then inspect where model performance, evidence strength, and intended-use fit are strong, weak, missing, or out of scope.
+Broad Modelcard is a Vite and React prototype for exploring healthcare AI model behavior across an ICD-11 disease atlas. The prototype reframes a model card from a static document into an interactive map: users select a model, use case, demographic lens, and metric view, then inspect where model performance, evidence strength, and intended-use fit are strong, weak, missing, or out of scope.
 
 The current system is a fully client-side application backed by generated JSON tables in `public/data/tables`. It has no backend, database, authentication, audit logging, or real clinical evidence ingestion. The runtime data are synthetic and should be treated as demonstration data only.
 
@@ -25,6 +25,7 @@ The implementation currently provides:
 - Warning catalog and recommended safeguards derived from the selected metric row.
 - Per-condition export as JSON and PDF.
 - Full assembled dataset export as JSON.
+- Simple and Expert UI modes, with Simple focused on the core atlas, metric, current level, model/use-case, legend, and detail card, and Expert exposing view mode, labels, demographics, search, export, and icon/number switching.
 - Admin page for generating and downloading model registry and metrics JSON.
 - Build and maintenance scripts for runtime data tables, prevalence data, validation, and layout tuning.
 

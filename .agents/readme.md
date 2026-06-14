@@ -15,11 +15,12 @@ This directory holds the persistent context used by coding agents working in thi
 2. Read `summary.md` and the latest entries in `log.md`.
 3. Check `git status` and preserve all unrelated local changes.
 4. Inspect the relevant implementation, tests, and data-generation path before proposing edits.
-5. Confirm with the user before substantial changes as defined in `../AGENTS.md`.
+5. Confirm with the user before substantial changes as defined in `../AGENTS.md`; routine scoped requests can proceed from the user's current instruction without a separate approval loop.
 
 ## During A Task
 
 - Keep the task scope narrow and follow existing architecture.
+- Act autonomously for routine source edits, local verification, browser checks, and documentation maintenance inside the workspace.
 - Prefer changes at the authoring source over unexplained edits to generated output.
 - Verify incrementally, starting with the smallest relevant test or validation command.
 - Avoid speculative cleanup, broad formatting, or opportunistic refactors.

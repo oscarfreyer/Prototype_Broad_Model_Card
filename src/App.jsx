@@ -23,6 +23,8 @@ const ATLAS_LAYOUT_MODES = [
   'Disease modelcard'
 ];
 const CHAPTER_LAYOUT_MODES = ['Modelcard'];
+const UI_MODE_SIMPLE = 'simple';
+const UI_MODE_EXPERT = 'expert';
 const MAX_SEARCH_MATCHES = 80;
 const EMPTY_LEVEL2_MODEL = Object.freeze({
   kind: 'circle-chapter',
@@ -51,6 +53,7 @@ function App() {
   const [ageLens, setAgeLens] = useState('All ages');
   const [sexLens, setSexLens] = useState('All sexes');
   const [ethnicityLens, setEthnicityLens] = useState('All ethnicities');
+  const [uiMode, setUiMode] = useState(UI_MODE_SIMPLE);
   const [viewMode, setViewMode] = useState('Overall');
   const [atlasLayoutMode, setAtlasLayoutMode] = useState(ATLAS_LAYOUT_MODES[0]);
   const [chapterLayoutMode, setChapterLayoutMode] = useState(CHAPTER_LAYOUT_MODES[0]);
@@ -262,6 +265,8 @@ function App() {
     }));
   }, [dataset.concepts]);
 
+  const effectiveAtlasLayoutMode = uiMode === UI_MODE_SIMPLE ? ATLAS_LAYOUT_MODES[0] : atlasLayoutMode;
+
   const level1Model = useMemo(
     () =>
       buildLevelOneModel(
@@ -269,10 +274,17 @@ function App() {
         blocksByChapterId,
         topLevelConditionsByBlockId,
         conceptsById,
-        atlasLayoutMode,
+        effectiveAtlasLayoutMode,
         conceptPrevalenceById
       ),
-    [chapterConcepts, blocksByChapterId, topLevelConditionsByBlockId, conceptsById, atlasLayoutMode, conceptPrevalenceById]
+    [
+      chapterConcepts,
+      blocksByChapterId,
+      topLevelConditionsByBlockId,
+      conceptsById,
+      effectiveAtlasLayoutMode,
+      conceptPrevalenceById
+    ]
   );
 
   const applyLevel2ModelResult = useCallback((requestId, model) => {
@@ -452,7 +464,7 @@ function App() {
     requestLevel2Model(activeLevel2ChapterId, chapterLayoutMode);
   }, [activeLevel2ChapterId, chapterLayoutMode, currentLevel, requestLevel2Model]);
 
-  const layoutMode = currentLevel === 0 ? atlasLayoutMode : chapterLayoutMode;
+  const layoutMode = currentLevel === 0 ? effectiveAtlasLayoutMode : chapterLayoutMode;
   const layoutModes = currentLevel === 0 ? ATLAS_LAYOUT_MODES : CHAPTER_LAYOUT_MODES;
   const handleLayoutModeChange = currentLevel === 0 ? setAtlasLayoutMode : setChapterLayoutMode;
 
@@ -740,7 +752,9 @@ function App() {
           </div>
         ) : null}
         <Controls
-          projectName="Spatial Modelcard"
+          projectName="Broad Modelcard"
+          uiMode={uiMode}
+          onUiModeChange={setUiMode}
           taskMode={taskMode}
           taskModeOptions={availableUseCases}
           onTaskModeChange={setTaskMode}
@@ -813,6 +827,8 @@ function App() {
               metricGetter={dataset.getMetricRow}
               metricFilters={activeFilters}
               viewMode={viewMode}
+              isExpertMode={uiMode === UI_MODE_EXPERT}
+              currentLevel={currentLevel}
               selectedTileId={selectedTileId}
               showGroupBorders={showGroupBorders}
               focusTileId={focusState.tileId}
@@ -825,6 +841,7 @@ function App() {
 
         <aside className="details-area">
           <DetailsPanel
+            isExpertMode={uiMode === UI_MODE_EXPERT}
             concept={selectedConcept}
             conceptPath={selectedConceptPath}
             metricRow={selectedMetricRow}

@@ -9,9 +9,30 @@ Before planning, editing, or running broad commands:
 1. Read `.agents/summary.md` for the product intent, architecture, data contract, and known limitations.
 2. Read `.agents/log.md` for recent work, verification history, and unresolved follow-ups.
 3. Read `.agents/readme.md` for the repository workflow.
-4. Inspect the relevant source files and current `git status` before making changes.
+4. Read `Spec.md` when it exists and follow the task-specification workflow below.
+5. Inspect the relevant source files and current `git status` before making changes.
 
 If the documentation conflicts with the implementation, do not silently choose one. Identify the conflict, investigate the relevant source of truth, and record the resolution in `.agents/log.md`.
+
+## Task Specification Workflow
+
+Before planning or implementing the current task, maintain a repository-root `Spec.md` as the active AI task specification.
+
+1. If `Spec.md` exists, read it by default and compare it with the current user request, repository state, and relevant implementation.
+2. If it describes a completed task or no longer matches the current task or directory state, replace it for the current task when the task is substantial or benefits from written acceptance criteria. Do not carry stale requirements or evaluation criteria into new work.
+3. For routine or narrowly scoped tasks, the user's current request can be treated as the active specification. You may update `Spec.md` after implementation to record the completed task, but do not block on a separate specification interview.
+4. If no current `Spec.md` exists and the task is substantial, create one interactively with the user before implementation:
+   - Interview the user to identify the task goal, intended outcome, constraints, and boundaries.
+   - Bias toward smaller, compartmentalized specifications that can be implemented and verified independently.
+   - Record the key decisions and require the user to verify them explicitly so important assumptions are not missed.
+5. Include a verification layer in every substantial-task `Spec.md`:
+   - Define precise, observable evaluation criteria for a high-quality final product, including relevant functional behavior, failure cases, tests, and manual checks.
+   - Ask the user to verify the key evaluation criteria explicitly and confirm that they match the user's desired quality metrics.
+6. Do not begin implementation for substantial tasks until the user has explicitly confirmed the goal, key decisions, and key evaluation criteria recorded in `Spec.md`. For routine scoped tasks, the user's direct request is sufficient confirmation.
+
+Keep `Spec.md` scoped to the active task. It is not a chronological log or a substitute for durable architecture documentation in `.agents/summary.md`.
+
+Creating, updating, replacing, or removing `Spec.md` is routine task-specification maintenance and does not require user approval by itself. The required user confirmation applies to the goal, key decisions, and evaluation criteria for substantial tasks, not to permission to edit the file.
 
 ## General Working Rules
 
@@ -34,6 +55,8 @@ If the documentation conflicts with the implementation, do not silently choose o
 
 Ask the user before making a substantial change. State the intended scope, reason, affected areas, and main tradeoffs before proceeding.
 
+For routine work inside this repository, act autonomously after the user gives the task. Routine work includes source edits, tests, builds, local dev servers, browser checks, documentation updates, and focused refactors that stay within the existing architecture and data contract.
+
 Substantial changes include:
 
 - architecture or source-of-truth changes;
@@ -44,6 +67,10 @@ Substantial changes include:
 - security, privacy, deployment, or clinical-governance decisions.
 
 A user's explicit approval of the specific substantial change counts as approval; do not ask twice. Routine, narrowly scoped implementation work within an already approved task does not require another confirmation.
+
+Edits to `Spec.md`, `.agents/*`, `AGENTS.md`, README files, source files, tests, generated build output, and local configuration under `.codex/` are routine workspace maintenance when they directly support the user's current request. Do not ask for approval merely to edit those files. This exception does not waive approval for any substantial underlying product, architecture, data, security, privacy, deployment, or governance change documented in them.
+
+Still ask before destructive operations (`rm`, `git reset`, `git checkout --`, force pushes), dependency installation or upgrades, networked publishing/deployment, external transmission, sensitive data handling, changes outside the workspace, or substantial architecture/data/security/governance changes.
 
 ## Change Workflow
 
