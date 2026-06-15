@@ -49,11 +49,29 @@ function Controls({
   onSearchSubmit,
   searchStatus,
   onBack,
-  canGoBack
+  canGoBack,
+  onResetMultimorbidity,
+  multimorbiditySelectionCount = 0,
+  multimorbidityCandidateCount = 0,
+  hasMultimorbidityData = false
 }) {
   const isExpertMode = uiMode === 'expert';
-  const levelLabel = currentLevel === 0 ? 'Atlas' : 'Chapter';
-  const activeCaption = [modelVersion, displayUseCase(taskMode), viewMode].filter(Boolean).join(' · ');
+  const isMultimorbidityMode = uiMode === 'multimorbidity';
+  const isAdvancedMode = isExpertMode || isMultimorbidityMode;
+  const levelLabel = isMultimorbidityMode
+    ? 'Combination'
+    : currentLevel === 0
+      ? 'Atlas'
+      : 'Chapter';
+  const levelDetail = isMultimorbidityMode
+    ? `${multimorbiditySelectionCount} selected`
+    : `${visibleTileCount} bubbles`;
+  const activeCaption = [
+    modelVersion,
+    displayUseCase(taskMode),
+    isMultimorbidityMode ? 'Multimorbidity' : null,
+    viewMode
+  ].filter(Boolean).join(' · ');
   const showBreadcrumb = isExpertMode;
 
   return (
@@ -65,15 +83,15 @@ function Controls({
         </div>
 
         <div className="core-controls">
-          {isExpertMode ? (
+          {isAdvancedMode ? (
             <div className="current-level" aria-label={`Current level: ${levelLabel}`}>
-              <span>Current level</span>
+              <span>{isMultimorbidityMode ? 'Disease set' : 'Current level'}</span>
               <strong>{levelLabel}</strong>
-              <small>{visibleTileCount} bubbles</small>
+              <small>{levelDetail}</small>
             </div>
           ) : null}
 
-          {!isExpertMode && canGoBack ? (
+          {!isAdvancedMode && canGoBack ? (
             <button type="button" className="control-btn tertiary simple-back-btn" onClick={onBack}>
               Back
             </button>
@@ -117,11 +135,19 @@ function Controls({
             >
               Expert
             </button>
+            <button
+              type="button"
+              className={isMultimorbidityMode ? 'active' : ''}
+              onClick={() => onUiModeChange('multimorbidity')}
+              aria-pressed={isMultimorbidityMode}
+            >
+              Multimorbidity
+            </button>
           </div>
         </div>
       </div>
 
-      {isExpertMode ? (
+      {isAdvancedMode ? (
         <div className="expert-controls">
           <div className="expert-filter-row">
             <label className="control-field">
@@ -142,16 +168,18 @@ function Controls({
                 <OptionList options={ethnicityLensOptions} />
               </select>
             </label>
-            <label className="control-field">
-              View mode
-              <select
-                value={layoutMode}
-                onChange={(event) => onLayoutModeChange(event.target.value)}
-                disabled={layoutModes.length === 1}
-              >
-                <OptionList options={layoutModes} />
-              </select>
-            </label>
+            {isExpertMode ? (
+              <label className="control-field">
+                View mode
+                <select
+                  value={layoutMode}
+                  onChange={(event) => onLayoutModeChange(event.target.value)}
+                  disabled={layoutModes.length === 1}
+                >
+                  <OptionList options={layoutModes} />
+                </select>
+              </label>
+            ) : null}
             <button
               type="button"
               className={`toggle-btn compact${showGroupBorders ? ' active' : ''}`}
@@ -159,6 +187,26 @@ function Controls({
             >
               Labels {showGroupBorders ? 'On' : 'Off'}
             </button>
+            {isMultimorbidityMode ? (
+              <>
+                <button
+                  type="button"
+                  className="control-btn tertiary"
+                  onClick={onBack}
+                  disabled={!canGoBack}
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  className="control-btn secondary"
+                  onClick={onResetMultimorbidity}
+                  disabled={!multimorbiditySelectionCount}
+                >
+                  Reset
+                </button>
+              </>
+            ) : null}
           </div>
 
           <form
@@ -180,11 +228,19 @@ function Controls({
             <button type="submit" className="control-btn secondary">Go</button>
           </form>
 
-          <button type="button" className="control-btn secondary" onClick={onExport}>Export JSON</button>
+          {isExpertMode ? (
+            <button type="button" className="control-btn secondary" onClick={onExport}>Export JSON</button>
+          ) : (
+            <div className={`multimorbidity-status-pill${hasMultimorbidityData ? '' : ' muted'}`}>
+              {hasMultimorbidityData
+                ? `${multimorbidityCandidateCount} candidates`
+                : 'No combination data'}
+            </div>
+          )}
         </div>
       ) : null}
 
-      {isExpertMode ? (
+      {isAdvancedMode ? (
         <p className="search-status" aria-hidden={!searchStatus}>
           {searchStatus || '\u00a0'}
         </p>

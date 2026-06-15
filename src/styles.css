@@ -72,6 +72,10 @@ button {
   padding: 0.5rem 0.85rem 0.45rem;
 }
 
+.top-controls[data-ui-mode='multimorbidity'] {
+  grid-template-rows: 2.8rem 3.35rem 1rem;
+}
+
 .controls-primary {
   display: flex;
   align-items: end;
@@ -307,6 +311,10 @@ button {
   cursor: pointer;
 }
 
+.ui-mode-switch button:last-child {
+  padding-inline: 0.68rem;
+}
+
 .ui-mode-switch button.active {
   background: #173f59;
   color: #ffffff;
@@ -434,6 +442,26 @@ button {
 .control-btn:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.multimorbidity-status-pill {
+  height: 2rem;
+  border: 1px solid #c8d8e3;
+  border-radius: 999px;
+  background: #f3f8fb;
+  color: #2d536c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.72rem;
+  font-size: 0.76rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.multimorbidity-status-pill.muted {
+  color: #6b7d8a;
+  background: #f6f8fa;
 }
 
 .back-btn {
@@ -1127,6 +1155,10 @@ button {
   padding: 0.52rem 0.62rem;
 }
 
+.model-metric-trigger.static {
+  cursor: default;
+}
+
 .model-metric-label {
   color: #35556c;
   font-size: 0.79rem;
@@ -1204,6 +1236,10 @@ button {
   background: transparent;
   cursor: pointer;
   padding: 0.52rem 0.62rem 0.48rem;
+}
+
+.warning-trigger.static {
+  cursor: default;
 }
 
 .warning-topline {
@@ -1380,6 +1416,34 @@ button {
   color: #607485;
   font-size: 0.85rem;
   line-height: 1.45;
+}
+
+.details-multimorbidity-panel .details-context-card {
+  margin-top: 0.75rem;
+}
+
+.multimorbidity-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.multimorbidity-chip {
+  border: 1px solid #a9c1d2;
+  border-radius: 999px;
+  background: #eef6fa;
+  color: #21465f;
+  padding: 0.22rem 0.52rem;
+  font-size: 0.76rem;
+  font-weight: 650;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.multimorbidity-chip:hover {
+  border-color: #2d6f9f;
+  background: #e3f0f7;
 }
 
 .atlas-empty {

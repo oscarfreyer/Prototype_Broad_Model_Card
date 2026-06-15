@@ -4,10 +4,16 @@ export function variantsForRegistryEntry(entry) {
   }
 
   return entry.use_case_variants
-    .map((variant) => ({
-      use_case: String(variant?.use_case || '').trim(),
-      metrics_file: String(variant?.metrics_file || '').trim()
-    }))
+    .map((variant) => {
+      const multimorbidityMetricsFile = String(variant?.multimorbidity_metrics_file || '').trim();
+      return {
+        use_case: String(variant?.use_case || '').trim(),
+        metrics_file: String(variant?.metrics_file || '').trim(),
+        ...(multimorbidityMetricsFile
+          ? { multimorbidity_metrics_file: multimorbidityMetricsFile }
+          : {})
+      };
+    })
     .filter((variant) => variant.use_case.length > 0 && variant.metrics_file.length > 0);
 }
 
@@ -41,6 +47,16 @@ export function normalizeModelRegistry(registry) {
       );
       if (!exists) {
         entry.use_case_variants.push(variant);
+        return;
+      }
+
+      if (variant.multimorbidity_metrics_file) {
+        const current = entry.use_case_variants.find(
+          (candidate) => candidate.use_case === variant.use_case && candidate.metrics_file === variant.metrics_file
+        );
+        if (current && !current.multimorbidity_metrics_file) {
+          current.multimorbidity_metrics_file = variant.multimorbidity_metrics_file;
+        }
       }
     });
   });

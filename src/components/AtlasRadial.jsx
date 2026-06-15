@@ -496,6 +496,7 @@ function AtlasRadial({
   viewMode,
   isExpertMode = false,
   selectedTileId,
+  selectedTileIds = [],
   showGroupBorders = true,
   focusTileId,
   focusToken,
@@ -514,6 +515,13 @@ function AtlasRadial({
   const separators = viewModel.separators || [];
   const orderedTiles = useMemo(() => [...(viewModel.tiles || [])], [viewModel.tiles]);
   const viewLegendItems = useMemo(() => legendItems(viewMode), [viewMode]);
+  const selectedTileIdSet = useMemo(() => {
+    const ids = new Set(selectedTileIds || []);
+    if (selectedTileId) {
+      ids.add(selectedTileId);
+    }
+    return ids;
+  }, [selectedTileId, selectedTileIds]);
 
   const tileRenderData = useMemo(() => {
     return orderedTiles.map((tile) => {
@@ -795,7 +803,7 @@ function AtlasRadial({
           <g className="atlas-radial-node-layer">
             {tileRenderData.map(({ tile, concept, metricRow, prevalence, backgroundColor }) => {
               const isInteractive = !tile.isEmpty && Boolean(tile.concept_id);
-              const isSelected = Boolean(tile.concept_id) && tile.id === selectedTileId;
+              const isSelected = Boolean(tile.concept_id) && selectedTileIdSet.has(tile.id);
               const isFlashing = tile.id === flashingTileId;
               const radius = Math.max(0.75, Number(tile.r) || 5);
 

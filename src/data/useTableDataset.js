@@ -3,6 +3,7 @@ import {
   buildTableDataset,
   createEmptyDataset,
   loadModelMetricsTable,
+  loadMultimorbidityMetricsTable,
   loadTableConfig
 } from './tableDataset.js';
 import { normalizeModelRegistry } from './modelRegistry.js';
@@ -115,13 +116,17 @@ export default function useTableDataset() {
     setIsLoadingModel(true);
     setError(null);
 
-    loadModelMetricsTable(selectedVariant.metrics_file, { signal: controller.signal })
-      .then((payload) => {
+    Promise.all([
+      loadModelMetricsTable(selectedVariant.metrics_file, { signal: controller.signal }),
+      loadMultimorbidityMetricsTable(selectedVariant.multimorbidity_metrics_file, { signal: controller.signal })
+    ])
+      .then(([payload, multimorbidityPayload]) => {
         if (controller.signal.aborted) {
           return;
         }
         setLoadedModel({
           payload,
+          multimorbidityPayload,
           modelVersion,
           useCase,
           modelEntry: selectedModel
@@ -158,6 +163,7 @@ export default function useTableDataset() {
         models: normalizedModels
       },
       modelMetricsData: loadedModel.payload,
+      multimorbidityMetricsData: loadedModel.multimorbidityPayload,
       activeModelVersion: loadedModel.modelVersion,
       activeUseCase: loadedModel.useCase,
       activeModelEntry: loadedModel.modelEntry

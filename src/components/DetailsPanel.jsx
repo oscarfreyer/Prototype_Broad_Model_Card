@@ -97,6 +97,30 @@ const WARNING_CATALOG = {
     expertSummary: 'Rollup uses conservative aggregation to avoid overstating performance.',
     detail:
       'Interpret this as a lower-bound summary; inspect condition-level cards when planning deployment decisions.'
+  },
+  multimorbidity_synthetic_demo: {
+    title: 'Synthetic multimorbidity data',
+    relevance: 'Medium',
+    patientSummary: 'This combination is backed by synthetic prototype data.',
+    expertSummary: 'The multimorbidity row is synthetic demonstration data, not clinical validation evidence.',
+    detail:
+      'Use this only to evaluate the prototype workflow and data contract; replace with real cohort evidence before clinical use.'
+  },
+  limited_multimorbidity_evidence: {
+    title: 'Limited multimorbidity evidence',
+    relevance: 'Medium',
+    patientSummary: 'Evidence for this combination is limited.',
+    expertSummary: 'Validation depth for this multimorbidity cohort is below the preferred level.',
+    detail:
+      'Prioritize representative multimorbid validation cohorts before relying on model behavior for this combination.'
+  },
+  multimorbidity_validation_gap: {
+    title: 'Higher-order combination gap',
+    relevance: 'Medium',
+    patientSummary: 'This larger disease combination needs extra validation.',
+    expertSummary: 'Higher-order multimorbidity combinations require dedicated evidence beyond pair-level validation.',
+    detail:
+      'Track performance separately by combination depth and require clinician review for higher-order multimorbidity use.'
   }
 };
 
@@ -391,12 +415,239 @@ function SearchResults({ searchQuery, searchMatches, onSearchSelect }) {
   );
 }
 
+function MultimorbidityDetailsPanel({
+  currentFilters,
+  viewMode,
+  searchQuery,
+  searchMatches,
+  onSearchSelect,
+  multimorbiditySelection,
+  multimorbidityMetricRow,
+  multimorbidityCandidateCount,
+  hasMultimorbidityData,
+  onMultimorbidityRemove
+}) {
+  const selectedConcepts = Array.isArray(multimorbiditySelection) ? multimorbiditySelection : [];
+  const selectedLabels = selectedConcepts.map((concept) => concept.pt);
+  const combinationLabel = selectedLabels.length ? selectedLabels.join(' + ') : 'No diseases selected';
+  const rankedWarnings = rankWarnings(multimorbidityMetricRow?.warnings || []);
+  const safeguards = multimorbidityMetricRow ? buildSafeguards(multimorbidityMetricRow, currentFilters) : [];
+  const modelLabel = currentFilters.model_version || 'Not available';
+  const useCaseLabel = currentFilters.task_mode || 'Not available';
+  const populationLabel = [
+    currentFilters.age_lens,
+    currentFilters.sex_lens,
+    currentFilters.ethnicity_lens
+  ].filter(Boolean).join(' | ') || 'Not available';
+
+  const overallTier = getOverallTier(multimorbidityMetricRow);
+  const overallGrade = toGradeLetter(overallTier.grade);
+  const performanceGrade = toGradeLetter(performanceGradeFromPerf(multimorbidityMetricRow?.perf));
+  const evidenceGrade = toGradeLetter(multimorbidityMetricRow?.evidence_grade);
+  const intendedUseLabel = intendedUseLevelLabel(multimorbidityMetricRow?.intended_use_level);
+  const validationType = normalizeValidationType(multimorbidityMetricRow?.validation_type);
+  const evidenceTypeLabel = validationType ? VALIDATION_TYPE_LABELS[validationType] || validationType : 'Not available';
+  const perfNumericLabel = formatMaybeNumber(multimorbidityMetricRow?.perf);
+  const ciRangeLabel =
+    Number.isFinite(multimorbidityMetricRow?.ci_low) && Number.isFinite(multimorbidityMetricRow?.ci_high)
+      ? `${formatMaybeNumber(multimorbidityMetricRow.ci_low)} to ${formatMaybeNumber(multimorbidityMetricRow.ci_high)}`
+      : 'Not available';
+
+  const modelCardItems = multimorbidityMetricRow
+    ? [
+        {
+          id: 'overall',
+          label: 'Overall',
+          value: overallGrade,
+          color: overallTier.color || gradeColor(overallGrade),
+          plain: `Combined readiness is ${overallGrade === 'N' ? 'not available yet' : overallGrade}.`,
+          expert: `Composite score: ${formatMaybeNumber(overallTier.score)} for the selected disease set.`
+        },
+        {
+          id: 'performance',
+          label: 'Performance',
+          value: performanceGrade,
+          color: gradeColor(performanceGrade),
+          plain: `Estimated performance is ${formatMaybePercent(multimorbidityMetricRow.perf)}.`,
+          expert: `Performance value: ${perfNumericLabel}; confidence interval: ${ciRangeLabel}.`
+        },
+        {
+          id: 'evidence',
+          label: 'Evidence',
+          value: evidenceGrade,
+          color: gradeColor(evidenceGrade),
+          plain: `Evidence grade is ${evidenceGrade}.`,
+          expert: `Validation type: ${evidenceTypeLabel}; studies: ${formatMaybeInt(multimorbidityMetricRow.n_studies)}; samples/sites: ${formatMaybeInt(multimorbidityMetricRow.n_samples)} / ${formatMaybeInt(multimorbidityMetricRow.n_sites)}.`
+        },
+        {
+          id: 'intended-use',
+          label: 'Intended use',
+          value: intendedUseLabel,
+          color: intendedUseColor(multimorbidityMetricRow.intended_use_level),
+          plain: `${intendedUseLabel} for the selected disease combination.`,
+          expert: `Coverage estimate: ${formatMaybePercent(multimorbidityMetricRow.intended_use_coverage)}.`
+        }
+      ]
+    : [];
+
+  let emptyMessage = 'Select a disease to begin building a multimorbidity combination.';
+  if (!hasMultimorbidityData) {
+    emptyMessage = 'No multimorbidity data is available for this model and use case.';
+  } else if (selectedConcepts.length === 1) {
+    emptyMessage = 'Select a second colored disease to inspect pair-level multimorbidity performance.';
+  } else if (selectedConcepts.length >= 2 && !multimorbidityMetricRow) {
+    emptyMessage = 'No stored multimorbidity metric row is available for this exact disease set.';
+  }
+
+  return (
+    <div className="details-panel details-multimorbidity-panel" data-ui-mode="multimorbidity">
+      <div className="details-heading-row">
+        <h2>Multimorbidity</h2>
+      </div>
+
+      <SearchResults searchQuery={searchQuery} searchMatches={searchMatches} onSearchSelect={onSearchSelect} />
+
+      <div className="panel-section panel-card details-intro-card">
+        <div className="identity-item full-width">
+          <span className="identity-label">Selected combination</span>
+          <span className="concept-name">{combinationLabel}</span>
+        </div>
+        {selectedConcepts.length ? (
+          <div className="multimorbidity-chip-list" aria-label="Selected diseases">
+            {selectedConcepts.map((concept) => (
+              <button
+                key={concept.concept_id}
+                type="button"
+                className="multimorbidity-chip"
+                onClick={() => onMultimorbidityRemove?.(concept.concept_id)}
+                title={`Remove ${concept.pt}`}
+              >
+                {concept.pt}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <p className="text-note">
+          {hasMultimorbidityData
+            ? `${multimorbidityCandidateCount} available next disease${multimorbidityCandidateCount === 1 ? '' : 's'} for the current selection.`
+            : 'Switch to a supported general-purpose model/use case to inspect seeded multimorbidity combinations.'}
+        </p>
+      </div>
+
+      <div className="panel-section panel-card details-context-card">
+        <div className="details-context-stack">
+          <div className="details-context-row">
+            <span className="identity-label">Model</span>
+            <span className="identity-value">{modelLabel}</span>
+          </div>
+          <div className="details-context-row">
+            <span className="identity-label">Use case</span>
+            <span className="identity-value">{useCaseLabel}</span>
+          </div>
+          <div className="details-context-row">
+            <span className="identity-label">Population</span>
+            <span className="identity-value">{populationLabel}</span>
+          </div>
+          <div className="details-context-row">
+            <span className="identity-label">Metric map</span>
+            <span className="identity-value">{viewMode}</span>
+          </div>
+        </div>
+      </div>
+
+      {!multimorbidityMetricRow ? (
+        <div className="panel-section">
+          <h3>Combination Metrics</h3>
+          <p className="empty-state">{emptyMessage}</p>
+        </div>
+      ) : (
+        <>
+          <div className="panel-section">
+            <h3>Combination Metrics</h3>
+            <p className="text-note">Values use stored multimorbidity rows for this disease set.</p>
+            <div className="model-card-grid">
+              {modelCardItems.map((item) => (
+                <article key={item.id} className="model-metric-card" style={{ '--metric-color': item.color }}>
+                  <div className="model-metric-trigger static">
+                    <span className="model-metric-label">{item.label}</span>
+                    <span className="model-metric-value-wrap">
+                      <span className="metric-color-dot" aria-hidden="true" />
+                      <span className="model-metric-value">{item.value}</span>
+                    </span>
+                  </div>
+                  <div className="model-metric-details">
+                    <ul>
+                      <li>{item.plain}</li>
+                      <li>{item.expert}</li>
+                    </ul>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+
+          <div className="panel-section">
+            <h3>Warnings</h3>
+            {rankedWarnings.length ? (
+              <ul className="warning-list">
+                {rankedWarnings.map((warning) => (
+                  <li key={warning.code} className="warning-card" data-relevance={warning.relevance}>
+                    <div className="warning-trigger static">
+                      <span className="warning-topline">
+                        <span className="warning-title">{warning.title}</span>
+                        <span className="warning-relevance">{warning.relevance}</span>
+                      </span>
+                      <span className="warning-summary">{warning.patientSummary}</span>
+                      <span className="warning-summary">{warning.expertSummary}</span>
+                    </div>
+                    <p className="warning-detail">{warning.detail}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-note">No active warnings.</p>
+            )}
+          </div>
+
+          <div className="panel-section">
+            <h3>Recommended Safeguards</h3>
+            <ul className="safeguard-list">
+              {safeguards.map((safeguard) => (
+                <li key={safeguard.id} className="safeguard-card">
+                  <div className="safeguard-head">
+                    <span className="safeguard-title">{safeguard.title}</span>
+                    <span className="safeguard-priority">{safeguard.priority}</span>
+                  </div>
+                  <p className="safeguard-summary">{safeguard.patientSummary}</p>
+                  <p className="safeguard-summary">{safeguard.expertSummary}</p>
+                  <ul>
+                    {safeguard.actions.map((action) => (
+                      <li key={action}>{action}</li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function DetailsPanel({
   isExpertMode = false,
+  isMultimorbidityMode = false,
   concept,
   conceptPath,
   metricRow,
   currentFilters,
+  viewMode,
+  multimorbiditySelection = [],
+  multimorbidityMetricRow = null,
+  multimorbidityCandidateCount = 0,
+  hasMultimorbidityData = false,
+  onMultimorbidityRemove,
   searchQuery,
   searchMatches,
   onSearchSelect
@@ -421,6 +672,23 @@ function DetailsPanel({
       [warningCode]: !current[warningCode]
     }));
   }, []);
+
+  if (isMultimorbidityMode) {
+    return (
+      <MultimorbidityDetailsPanel
+        currentFilters={currentFilters}
+        viewMode={viewMode}
+        searchQuery={searchQuery}
+        searchMatches={searchMatches}
+        onSearchSelect={onSearchSelect}
+        multimorbiditySelection={multimorbiditySelection}
+        multimorbidityMetricRow={multimorbidityMetricRow}
+        multimorbidityCandidateCount={multimorbidityCandidateCount}
+        hasMultimorbidityData={hasMultimorbidityData}
+        onMultimorbidityRemove={onMultimorbidityRemove}
+      />
+    );
+  }
 
   if (!concept || !metricRow) {
     return (

@@ -2,6 +2,30 @@
 
 Append completed work below using the format documented in `readme.md`. Newest entries go at the top, below this introduction.
 
+## 2026-06-14 - Implement multimorbidity mode
+
+- Scope: Added the approved third `Multimorbidity` mode with arbitrary-depth disease-set selection, deselect-by-click behavior, Back/Reset controls, candidate-only atlas coloring, stored combination details, optional runtime multimorbidity metrics loading, validation, tests, and generated seed data for `SynGPT-2.0` and `MediCore-2.5`.
+- Files: `Spec.md`, `.agents/summary.md`, `.agents/log.md`, `package.json`, `public/data/tables/model-registry.json`, `public/data/tables/models/*.multimorbidity.metrics.json`, `scripts/generate-multimorbidity-metrics.mjs`, `scripts/validate-data-config.mjs`, `src/App.jsx`, `src/components/AtlasRadial.jsx`, `src/components/Controls.jsx`, `src/components/DetailsPanel.jsx`, `src/data/modelRegistry.js`, `src/data/tableDataset.js`, `src/data/useTableDataset.js`, `src/styles.css`, and focused tests.
+- Decisions: Kept multimorbidity data optional per model/use case; used canonical unordered condition sets for metric lookup while preserving user selection order for display; stored all-population rows for the first seed and added runtime fallback from specific demographic lenses to those rows; did not infer missing combinations from single-disease metrics.
+- Verification: `npm test` passed with 16 tests, `npm run validate-data-config` passed while validating 4 multimorbidity files, 152 combinations, and 152 multimorbidity rows, `npm run build` passed, and `git diff --check` passed. Manual browser checks covered Multimorbidity activation, diabetes + hypertension pair metrics, diabetes + hypertension + chronic kidney disease triple metrics, deselect-by-click, metric view switching, Simple/Expert return paths, selected/candidate counts, and horizontal overflow.
+- Follow-up: In-app browser screenshot capture timed out, so screenshot-based visual review was not completed; future multimorbidity seed data should add subgroup-specific rows when real or richer synthetic cohort evidence is available.
+
+## 2026-06-14 - Draft multimorbidity mode specification
+
+- Scope: Replaced the stale active task spec with a draft plan for a third `Multimorbidity` mode covering arbitrary-depth disease-combination selection, atlas coloring, runtime data contract, seed synthetic combinations, details panel behavior, and verification criteria.
+- Files: `Spec.md` and `.agents/log.md`.
+- Decisions: Treated the work as planning/specification only; implementation remains blocked until the user explicitly confirms the goal, key decisions, and evaluation criteria in `Spec.md`.
+- Verification: Read back `Spec.md` and inspected its diff; no tests or build were run because no application behavior changed.
+- Follow-up: User confirmation is required before implementation.
+
+## 2026-06-14 - Address code review assessment
+
+- Scope: Addressed the scoped actionable review follow-up by adding runtime-table contract validation for the existing static atlas, registry, and metrics JSON files; wired it into `npm run validate-data-config`; added focused validator tests; removed `CODE_REVIEW_ASSESSMENT.md`.
+- Files: `Spec.md`, `scripts/validate-data-config.mjs`, `src/data/config/validateRuntimeTables.js`, `tests/validateRuntimeTables.test.js`, `CODE_REVIEW_ASSESSMENT.md`, and `.agents/log.md`.
+- Decisions: Kept the change to contract hardening only. Deferred source-of-truth consolidation, repository/API boundaries, broad component refactors, backend/admin workflows, database schemas, authentication, audit logging, and governance work because those are substantial architecture/data/product changes requiring separate approval.
+- Verification: `npm test` passed with 10 tests, `npm run validate-data-config` passed while validating 7 runtime models, 10 metrics files, 24,000 condition row sets, and 2,160,000 metric rows, and `git diff --check` passed.
+- Follow-up: Git commands completed but continued to emit sandbox-related macOS developer-tool cache warnings in this thread.
+
 ## 2026-06-14 - Comprehensive code review assessment
 
 - Scope: Reviewed the current web app architecture, frontend/data separation, static-table data contract, database-readiness, admin generation workflow, scripts, and tests; exported the assessment as a root-level Markdown file.

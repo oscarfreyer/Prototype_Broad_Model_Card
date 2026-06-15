@@ -13,7 +13,7 @@ test('normalizes and deduplicates current registry variants', () => {
         display_name: 'Model 1',
         default_use_case: 'Use A',
         use_case_variants: [
-          { use_case: 'Use A', metrics_file: 'a.json' },
+          { use_case: 'Use A', metrics_file: 'a.json', multimorbidity_metrics_file: 'a.multi.json' },
           { use_case: 'Use A', metrics_file: 'a.json' }
         ]
       },
@@ -29,7 +29,7 @@ test('normalizes and deduplicates current registry variants', () => {
   assert.equal(model.model_version, 'Model-1');
   assert.equal(model.default_use_case, 'Use A');
   assert.deepEqual(model.use_case_variants, [
-    { use_case: 'Use A', metrics_file: 'a.json' },
+    { use_case: 'Use A', metrics_file: 'a.json', multimorbidity_metrics_file: 'a.multi.json' },
     { use_case: 'Use B', metrics_file: 'b.json' }
   ]);
 });
