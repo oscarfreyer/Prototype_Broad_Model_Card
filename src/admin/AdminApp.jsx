@@ -598,7 +598,7 @@ export default function AdminApp() {
   return (
     <main className="admin-shell">
       <header className="admin-header">
-        <h1>Spatial Modelcard Admin</h1>
+        <h1>Broad Modelcard Admin</h1>
         <p>Create a full model dataset from scratch for one intended use case.</p>
       </header>
 

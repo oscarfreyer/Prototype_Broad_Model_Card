@@ -1,0 +1,6 @@
+# Project-specific sandbox permissions.
+approval_policy = "on-failure"
+default_permissions = "spatial-modelcard-autonomous"
+
+[permissions.spatial-modelcard-autonomous]
+extends = ":workspace"

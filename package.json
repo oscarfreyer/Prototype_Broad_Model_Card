@@ -9,6 +9,7 @@
     "test": "node --test",
     "preview": "vite preview",
     "build-data-tables": "node scripts/build-data-tables.mjs",
+    "generate-multimorbidity-metrics": "node scripts/generate-multimorbidity-metrics.mjs",
     "generate-prevalence-by-code": "node scripts/generate-prevalence-by-code.mjs",
     "validate-data-config": "node scripts/validate-data-config.mjs"
   },

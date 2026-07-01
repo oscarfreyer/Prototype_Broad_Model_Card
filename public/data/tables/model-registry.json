@@ -43,11 +43,13 @@
       "use_case_variants": [
         {
           "use_case": "Clinician Facing CDSS",
-          "metrics_file": "data/tables/models/syngpt-2.0.clinician-facing-cdss.metrics.json"
+          "metrics_file": "data/tables/models/syngpt-2.0.clinician-facing-cdss.metrics.json",
+          "multimorbidity_metrics_file": "data/tables/models/syngpt-2.0.clinician-facing-cdss.multimorbidity.metrics.json"
         },
         {
           "use_case": "Discharge letter generation",
-          "metrics_file": "data/tables/models/syngpt-2.0.discharge-letter-generation.metrics.json"
+          "metrics_file": "data/tables/models/syngpt-2.0.discharge-letter-generation.metrics.json",
+          "multimorbidity_metrics_file": "data/tables/models/syngpt-2.0.discharge-letter-generation.multimorbidity.metrics.json"
         }
       ]
     },
@@ -72,11 +74,13 @@
       "use_case_variants": [
         {
           "use_case": "Discharge letter generation",
-          "metrics_file": "data/tables/models/medicore-2.5.discharge-letter-generation.metrics.json"
+          "metrics_file": "data/tables/models/medicore-2.5.discharge-letter-generation.metrics.json",
+          "multimorbidity_metrics_file": "data/tables/models/medicore-2.5.discharge-letter-generation.multimorbidity.metrics.json"
         },
         {
           "use_case": "Clinician Facing CDSS",
-          "metrics_file": "data/tables/models/medicore-2.5.clinician-facing-cdss.metrics.json"
+          "metrics_file": "data/tables/models/medicore-2.5.clinician-facing-cdss.metrics.json",
+          "multimorbidity_metrics_file": "data/tables/models/medicore-2.5.clinician-facing-cdss.multimorbidity.metrics.json"
         }
       ]
     },

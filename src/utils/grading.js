@@ -18,12 +18,12 @@ export const EVIDENCE_GRADE_SCORES = {
 };
 
 export const GRADE_COLORS = {
-  A: '#1f7a4b',
-  B: '#4d9867',
-  C: '#c8a238',
-  D: '#c9783f',
-  E: '#b55454',
-  F: '#8f2d2d'
+  A: '#15735f',
+  B: '#4f9468',
+  C: '#c4a13f',
+  D: '#c4743d',
+  E: '#ad565f',
+  F: '#8d2937'
 };
 
 export const VALIDATION_TYPE_SCORES = {

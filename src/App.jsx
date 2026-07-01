@@ -23,6 +23,9 @@ const ATLAS_LAYOUT_MODES = [
   'Disease modelcard'
 ];
 const CHAPTER_LAYOUT_MODES = ['Modelcard'];
+const UI_MODE_SIMPLE = 'simple';
+const UI_MODE_EXPERT = 'expert';
+const UI_MODE_MULTIMORBIDITY = 'multimorbidity';
 const MAX_SEARCH_MATCHES = 80;
 const EMPTY_LEVEL2_MODEL = Object.freeze({
   kind: 'circle-chapter',
@@ -51,6 +54,7 @@ function App() {
   const [ageLens, setAgeLens] = useState('All ages');
   const [sexLens, setSexLens] = useState('All sexes');
   const [ethnicityLens, setEthnicityLens] = useState('All ethnicities');
+  const [uiMode, setUiMode] = useState(UI_MODE_SIMPLE);
   const [viewMode, setViewMode] = useState('Overall');
   const [atlasLayoutMode, setAtlasLayoutMode] = useState(ATLAS_LAYOUT_MODES[0]);
   const [chapterLayoutMode, setChapterLayoutMode] = useState(CHAPTER_LAYOUT_MODES[0]);
@@ -62,6 +66,7 @@ function App() {
   const [breadcrumbIds, setBreadcrumbIds] = useState([]);
   const [selectedTileId, setSelectedTileId] = useState(null);
   const [selectedConceptId, setSelectedConceptId] = useState(null);
+  const [multimorbidityConditionIds, setMultimorbidityConditionIds] = useState([]);
   const [focusState, setFocusState] = useState({ tileId: null, token: 0 });
   const [level2Models, setLevel2Models] = useState({});
   const [pendingLevel2Key, setPendingLevel2Key] = useState(null);
@@ -262,6 +267,15 @@ function App() {
     }));
   }, [dataset.concepts]);
 
+  const isMultimorbidityMode = uiMode === UI_MODE_MULTIMORBIDITY;
+  const isExpertMode = uiMode === UI_MODE_EXPERT;
+
+  const effectiveAtlasLayoutMode = isMultimorbidityMode
+    ? ATLAS_LAYOUT_MODES[1]
+    : uiMode === UI_MODE_SIMPLE
+      ? ATLAS_LAYOUT_MODES[0]
+      : atlasLayoutMode;
+
   const level1Model = useMemo(
     () =>
       buildLevelOneModel(
@@ -269,10 +283,17 @@ function App() {
         blocksByChapterId,
         topLevelConditionsByBlockId,
         conceptsById,
-        atlasLayoutMode,
+        effectiveAtlasLayoutMode,
         conceptPrevalenceById
       ),
-    [chapterConcepts, blocksByChapterId, topLevelConditionsByBlockId, conceptsById, atlasLayoutMode, conceptPrevalenceById]
+    [
+      chapterConcepts,
+      blocksByChapterId,
+      topLevelConditionsByBlockId,
+      conceptsById,
+      effectiveAtlasLayoutMode,
+      conceptPrevalenceById
+    ]
   );
 
   const applyLevel2ModelResult = useCallback((requestId, model) => {
@@ -452,7 +473,7 @@ function App() {
     requestLevel2Model(activeLevel2ChapterId, chapterLayoutMode);
   }, [activeLevel2ChapterId, chapterLayoutMode, currentLevel, requestLevel2Model]);
 
-  const layoutMode = currentLevel === 0 ? atlasLayoutMode : chapterLayoutMode;
+  const layoutMode = currentLevel === 0 ? effectiveAtlasLayoutMode : chapterLayoutMode;
   const layoutModes = currentLevel === 0 ? ATLAS_LAYOUT_MODES : CHAPTER_LAYOUT_MODES;
   const handleLayoutModeChange = currentLevel === 0 ? setAtlasLayoutMode : setChapterLayoutMode;
 
@@ -493,6 +514,39 @@ function App() {
   const selectedConcept = selectedConceptId ? conceptsById[selectedConceptId] || null : null;
   const selectedConceptPath = selectedConcept ? conceptPathById[selectedConcept.concept_id] || [] : [];
   const selectedMetricRow = selectedConcept ? dataset.getMetricRow?.(selectedConcept.concept_id, activeFilters) || null : null;
+  const multimorbiditySelectedConcepts = useMemo(
+    () => multimorbidityConditionIds.map((conditionId) => conceptsById[conditionId]).filter(Boolean),
+    [conceptsById, multimorbidityConditionIds]
+  );
+  const multimorbidityCandidateIds = useMemo(
+    () => dataset.getMultimorbidityCandidateIds?.(multimorbidityConditionIds) || [],
+    [dataset, multimorbidityConditionIds]
+  );
+  const selectedMultimorbidityMetricRow = useMemo(
+    () => dataset.getMultimorbidityRow?.(multimorbidityConditionIds, activeFilters) || null,
+    [activeFilters, dataset, multimorbidityConditionIds]
+  );
+  const activeMetricGetter = useCallback((conceptId, filters) => {
+    if (isMultimorbidityMode) {
+      return dataset.getMultimorbidityDisplayRow?.(
+        conceptId,
+        multimorbidityConditionIds,
+        filters,
+        viewMode
+      ) || null;
+    }
+    return dataset.getMetricRow?.(conceptId, filters) || null;
+  }, [dataset, isMultimorbidityMode, multimorbidityConditionIds, viewMode]);
+  const selectedTileIds = useMemo(
+    () => (
+      isMultimorbidityMode
+        ? multimorbidityConditionIds.map((conditionId) => `LV1-${conditionId}`)
+        : selectedTileId
+          ? [selectedTileId]
+          : []
+    ),
+    [isMultimorbidityMode, multimorbidityConditionIds, selectedTileId]
+  );
 
   const breadcrumbItems = useMemo(() => {
     const items = [{ label: 'ICD-11 Atlas', depth: 0 }];
@@ -528,6 +582,52 @@ function App() {
     setSelectedTileId(null);
     setSelectedConceptId(null);
   }, []);
+
+  const handleUiModeChange = useCallback((nextMode) => {
+    setUiMode(nextMode);
+    setSearchStatus('');
+    setSearchMatches([]);
+
+    if (nextMode === UI_MODE_MULTIMORBIDITY) {
+      setCurrentLevel(0);
+      setBreadcrumbIds([]);
+      setSelectedConceptId(null);
+      setSelectedTileId(null);
+    }
+  }, []);
+
+  const resetMultimorbiditySelection = useCallback(() => {
+    setMultimorbidityConditionIds([]);
+    setSelectedConceptId(null);
+    setSelectedTileId(null);
+    setSearchStatus('');
+  }, []);
+
+  const handleMultimorbidityBack = useCallback(() => {
+    setMultimorbidityConditionIds((current) => current.slice(0, -1));
+    setSelectedConceptId(null);
+    setSelectedTileId(null);
+  }, []);
+
+  const toggleMultimorbidityConcept = useCallback((conceptId, shouldFocus = false) => {
+    const canonicalId = dataset.getCanonicalConditionId?.(conceptId);
+    if (!canonicalId) {
+      return;
+    }
+
+    setCurrentLevel(0);
+    setBreadcrumbIds([]);
+    setSelectedConceptId(canonicalId);
+    setSelectedTileId(`LV1-${canonicalId}`);
+    setMultimorbidityConditionIds((current) => (
+      current.includes(canonicalId)
+        ? current.filter((conditionId) => conditionId !== canonicalId)
+        : [...current, canonicalId]
+    ));
+    if (shouldFocus) {
+      focusTile(`LV1-${canonicalId}`);
+    }
+  }, [dataset, focusTile]);
 
   const navigateToConcept = useCallback((conceptId, shouldFocus) => {
     const concept = conceptsById[conceptId];
@@ -595,6 +695,13 @@ function App() {
       return;
     }
 
+    if (isMultimorbidityMode) {
+      if (concept.level === 2) {
+        toggleMultimorbidityConcept(concept.concept_id);
+      }
+      return;
+    }
+
     if (currentLevel === 0) {
       const chapterId = concept.level === 2 ? conceptsById[concept.parent_id]?.parent_id || null : concept.parent_id;
       if (!chapterId) {
@@ -629,16 +736,29 @@ function App() {
 
     setSelectedConceptId(concept.concept_id);
     setSelectedTileId(tile.id);
-  }, [breadcrumbIds, chapterLayoutMode, conceptsById, currentLevel, requestLevel2Model, selectedTileId]);
+  }, [
+    breadcrumbIds,
+    chapterLayoutMode,
+    conceptsById,
+    currentLevel,
+    isMultimorbidityMode,
+    requestLevel2Model,
+    selectedTileId,
+    toggleMultimorbidityConcept
+  ]);
 
   const handleBack = useCallback(() => {
+    if (isMultimorbidityMode) {
+      handleMultimorbidityBack();
+      return;
+    }
     if (currentLevel === 1 && breadcrumbIds[0]) {
       setCurrentLevel(0);
       setBreadcrumbIds([]);
       setSelectedConceptId(null);
       setSelectedTileId(null);
     }
-  }, [breadcrumbIds, currentLevel]);
+  }, [breadcrumbIds, currentLevel, handleMultimorbidityBack, isMultimorbidityMode]);
 
   const handleBreadcrumbSelect = useCallback((depth) => {
     if (depth === 0) {
@@ -696,6 +816,12 @@ function App() {
 
     if (matches.length === 1) {
       const single = matches[0];
+      if (isMultimorbidityMode && single.level === 2) {
+        setSearchStatus(`Updated combination with ${single.pt}.`);
+        setSearchMatches([]);
+        toggleMultimorbidityConcept(single.concept_id, true);
+        return;
+      }
       setSearchStatus(`Navigated to ${single.pt}.`);
       setSearchMatches([]);
       navigateToConcept(single.concept_id, true);
@@ -709,14 +835,23 @@ function App() {
         ? `${matches.length} matches. Showing first ${MAX_SEARCH_MATCHES} in details panel.`
         : `${matches.length} matches. Choose one from details panel.`
     );
-  }, [navigateToConcept, searchValue, searchableConcepts]);
+  }, [isMultimorbidityMode, navigateToConcept, searchValue, searchableConcepts, toggleMultimorbidityConcept]);
 
   const handleSearchResultSelect = useCallback((conceptId) => {
+    if (isMultimorbidityMode) {
+      const concept = conceptsById[conceptId];
+      if (concept?.level === 2) {
+        toggleMultimorbidityConcept(conceptId, true);
+        setSearchMatches([]);
+        setSearchStatus(`Updated combination with ${concept.pt}.`);
+      }
+      return;
+    }
     navigateToConcept(conceptId, true);
     setSearchMatches([]);
     const concept = conceptsById[conceptId];
     setSearchStatus(concept ? `Navigated to ${concept.pt}.` : 'Navigated to selected concept.');
-  }, [conceptsById, navigateToConcept]);
+  }, [conceptsById, isMultimorbidityMode, navigateToConcept, toggleMultimorbidityConcept]);
 
   const handleExport = useCallback(() => {
     downloadTableDatasetJson(dataset, 'atlas-mvp-js-table-export.json');
@@ -740,7 +875,9 @@ function App() {
           </div>
         ) : null}
         <Controls
-          projectName="Spatial Modelcard"
+          projectName="Broad Modelcard"
+          uiMode={uiMode}
+          onUiModeChange={handleUiModeChange}
           taskMode={taskMode}
           taskModeOptions={availableUseCases}
           onTaskModeChange={setTaskMode}
@@ -774,7 +911,11 @@ function App() {
           onSearchSubmit={handleSearchSubmit}
           searchStatus={searchStatus}
           onBack={handleBack}
-          canGoBack={currentLevel > 0}
+          canGoBack={isMultimorbidityMode ? multimorbidityConditionIds.length > 0 : currentLevel > 0}
+          onResetMultimorbidity={resetMultimorbiditySelection}
+          multimorbiditySelectionCount={multimorbidityConditionIds.length}
+          multimorbidityCandidateCount={multimorbidityCandidateIds.length}
+          hasMultimorbidityData={dataset.hasMultimorbidityData}
         />
       </div>
 
@@ -810,10 +951,13 @@ function App() {
               viewModel={viewModel}
               conceptsById={conceptsById}
               conceptPrevalenceById={conceptPrevalenceById}
-              metricGetter={dataset.getMetricRow}
+              metricGetter={activeMetricGetter}
               metricFilters={activeFilters}
               viewMode={viewMode}
-              selectedTileId={selectedTileId}
+              isExpertMode={isExpertMode || isMultimorbidityMode}
+              currentLevel={currentLevel}
+              selectedTileId={isMultimorbidityMode ? null : selectedTileId}
+              selectedTileIds={selectedTileIds}
               showGroupBorders={showGroupBorders}
               focusTileId={focusState.tileId}
               focusToken={focusState.token}
@@ -825,10 +969,18 @@ function App() {
 
         <aside className="details-area">
           <DetailsPanel
+            isExpertMode={isExpertMode}
+            isMultimorbidityMode={isMultimorbidityMode}
             concept={selectedConcept}
             conceptPath={selectedConceptPath}
             metricRow={selectedMetricRow}
             currentFilters={activeFilters}
+            viewMode={viewMode}
+            multimorbiditySelection={multimorbiditySelectedConcepts}
+            multimorbidityMetricRow={selectedMultimorbidityMetricRow}
+            multimorbidityCandidateCount={multimorbidityCandidateIds.length}
+            hasMultimorbidityData={dataset.hasMultimorbidityData}
+            onMultimorbidityRemove={toggleMultimorbidityConcept}
             searchQuery={searchValue}
             searchMatches={searchMatchRows}
             onSearchSelect={handleSearchResultSelect}

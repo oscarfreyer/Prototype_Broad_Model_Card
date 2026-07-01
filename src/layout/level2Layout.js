@@ -350,7 +350,7 @@ function buildModelcardLevel2Model({
       label_full: run.labelFull,
       startAngle: run.startAngle,
       endAngle: run.endAngle,
-      textRadius: MODELCARD_LEVEL2_OUTER_RADIUS + 20,
+      textRadius: MODELCARD_LEVEL2_OUTER_RADIUS + 28,
       count: run.items.length,
       source_block_ids: run.sourceBlockIds
     });

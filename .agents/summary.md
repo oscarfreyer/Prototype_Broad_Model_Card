@@ -1,8 +1,8 @@
-# Spatial Modelcard Prototype Summary
+# Broad Modelcard Prototype Summary
 
 ## Executive Summary
 
-Spatial Modelcard is a Vite and React prototype for exploring healthcare AI model behavior across an ICD-11 disease atlas. The prototype reframes a model card from a static document into an interactive map: users select a model, use case, demographic lens, and metric view, then inspect where model performance, evidence strength, and intended-use fit are strong, weak, missing, or out of scope.
+Broad Modelcard is a Vite and React prototype for exploring healthcare AI model behavior across an ICD-11 disease atlas. The prototype reframes a model card from a static document into an interactive map: users select a model, use case, demographic lens, and metric view, then inspect where model performance, evidence strength, and intended-use fit are strong, weak, missing, or out of scope.
 
 The current system is a fully client-side application backed by generated JSON tables in `public/data/tables`. It has no backend, database, authentication, audit logging, or real clinical evidence ingestion. The runtime data are synthetic and should be treated as demonstration data only.
 
@@ -25,6 +25,8 @@ The implementation currently provides:
 - Warning catalog and recommended safeguards derived from the selected metric row.
 - Per-condition export as JSON and PDF.
 - Full assembled dataset export as JSON.
+- Simple and Expert UI modes, with Simple focused on the core atlas, metric, current level, model/use-case, legend, and detail card, and Expert exposing view mode, labels, demographics, search, export, and icon/number switching.
+- A third Multimorbidity UI mode for exploring stored disease-combination performance across the disease atlas, with arbitrary-depth disease-set selection, deselect-by-click, Back/Reset controls, and candidate-only atlas coloring.
 - Admin page for generating and downloading model registry and metrics JSON.
 - Build and maintenance scripts for runtime data tables, prevalence data, validation, and layout tuning.
 
@@ -45,6 +47,7 @@ The generated runtime dataset currently contains:
 - `13,688` total concepts in the atlas graph.
 - `7` registered model entries.
 - `10` generated model/use-case metrics files.
+- `4` generated multimorbidity model/use-case metrics files for the first seeded general-purpose model/use-case combinations.
 - `5` observed runtime use-case labels:
   - `Clinician Facing CDSS`
   - `Discharge letter generation`
@@ -155,8 +158,10 @@ The main app uses `useTableDataset` to load and compose runtime data:
    - `data/tables/model-registry.json`
 2. The model registry is normalized so each model version has a list of use-case variants.
 3. The selected model and use case determine which metrics file is loaded from `data/tables/models`.
-4. `buildTableDataset()` combines base data, prevalence, registry metadata, and selected model metrics into one runtime dataset object.
-5. The app calls `dataset.getMetricRow(conceptId, filters)` to retrieve condition-level rows or generated rollups.
+4. When the selected model/use case declares `multimorbidity_metrics_file`, the optional multimorbidity metrics file is loaded beside the single-disease metrics file.
+5. `buildTableDataset()` combines base data, prevalence, registry metadata, selected model metrics, and optional multimorbidity metrics into one runtime dataset object.
+6. The app calls `dataset.getMetricRow(conceptId, filters)` to retrieve condition-level rows or generated rollups.
+7. In Multimorbidity mode, the app calls `dataset.getMultimorbidityDisplayRow(conceptId, selectedConditionIds, filters, viewMode)` for atlas coloring and `dataset.getMultimorbidityRow(selectedConditionIds, filters)` for exact selected-combination details.
 
 Exact stored demographic combinations are decoded directly. Aggregate fallback is used only when an exact combination is absent from a metrics payload.
 
@@ -217,6 +222,28 @@ The tier values are relative commonness categories, not literal epidemiological 
 - `capabilities`
 - `default_use_case`
 - `use_case_variants`
+
+Each use-case variant can optionally declare:
+
+- `multimorbidity_metrics_file`
+
+Variants without a multimorbidity metrics file continue to work in Simple and Expert single-disease modes and show no available multimorbidity data in Multimorbidity mode.
+
+### Multimorbidity Metrics
+
+Optional files under `public/data/tables/models/*.multimorbidity.metrics.json` store actual synthetic prototype performance rows for disease combinations. They reuse the single-disease compact tuple format and combo definitions, but are keyed by canonical unordered sets of top-level condition concept ids.
+
+Current multimorbidity runtime behavior:
+
+- Disease sets are unordered for lookup, so selecting the same conditions in different orders resolves to the same row.
+- Selection order is still preserved for the user-facing disease path.
+- Selecting an already-selected disease removes it from the path.
+- At depth 0, the atlas colors diseases that can start a stored multimorbidity path.
+- At depth 1 or greater, the atlas colors only diseases that can extend the current selected set by one stored combination level.
+- At depth 2 or greater, the details panel shows the stored multimorbidity row for the selected disease set.
+- Chapter and block rollups in Multimorbidity mode use the weakest available child candidate row for the active metric view.
+- Missing combination data is not inferred from single-disease metrics.
+- The first seed stores all-population rows and runtime lookup falls back to those rows for specific demographic lenses until richer subgroup data is supplied.
 
 Each use-case variant points to one metrics file. This lets one model version expose separate metric payloads for different workflows without changing core UI code.
 

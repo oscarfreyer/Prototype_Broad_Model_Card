@@ -5,7 +5,9 @@ import {
   estimatePeerReviewedStudyCount,
   estimateStudyCountFromSampleSize,
   inferValidationTypeFromEvidenceGrade,
-  normalizeValidationType
+  normalizeValidationType,
+  overallGradeFromRow,
+  performanceGradeFromPerf
 } from '../utils/grading.js';
 import { normalizePrevalenceValue } from './prevalenceTiers.js';
 
@@ -46,6 +48,14 @@ const REQUIRED_METRIC_FIELDS = Object.freeze([
   'intended_use_level',
   'warnings'
 ]);
+const GRADE_ORDER = Object.freeze({
+  A: 6,
+  B: 5,
+  C: 4,
+  D: 3,
+  E: 2,
+  F: 1
+});
 
 let tableConfigPromise = null;
 const MODEL_METRICS_CACHE_LIMIT = 2;
@@ -57,6 +67,70 @@ function clamp(value, min = 0, max = 1) {
 
 function round(value, digits = 3) {
   return Number(value.toFixed(digits));
+}
+
+function canonicalConditionId(conditionConcept, conceptById = null) {
+  if (!conditionConcept) {
+    return null;
+  }
+  const anchorId = conditionConcept.metric_anchor_id || stemCode(conditionConcept.concept_id) || conditionConcept.concept_id;
+  const anchorConcept = conceptById instanceof Map ? conceptById.get(anchorId) : null;
+  if (anchorConcept && anchorConcept.level === 2 && conceptDepthInKind(anchorConcept) === 1) {
+    return anchorConcept.concept_id;
+  }
+  return conditionConcept.concept_id;
+}
+
+function canonicalConditionSetKey(conditionIds) {
+  const uniqueIds = Array.from(new Set((conditionIds || []).filter(Boolean).map(String)));
+  uniqueIds.sort((a, b) => a.localeCompare(b));
+  return uniqueIds.join('+');
+}
+
+function conditionSetContainsAll(conditionIds, requiredIds) {
+  const conditionSet = new Set(conditionIds || []);
+  return (requiredIds || []).every((conditionId) => conditionSet.has(conditionId));
+}
+
+function metricStrengthScore(metricRow, viewMode = 'Overall') {
+  if (!metricRow) {
+    return Number.POSITIVE_INFINITY;
+  }
+  if (viewMode === 'Performance') {
+    return Number.isFinite(metricRow.perf) ? metricRow.perf : Number.POSITIVE_INFINITY;
+  }
+  if (viewMode === 'Evidence') {
+    return GRADE_ORDER[metricRow.evidence_grade] ?? Number.POSITIVE_INFINITY;
+  }
+  if (viewMode === 'Intended use') {
+    if (metricRow.intended_use_level === INTENDED_USE_IN) {
+      return 3;
+    }
+    if (metricRow.intended_use_level === INTENDED_USE_PARTIAL) {
+      return 2;
+    }
+    return 1;
+  }
+  const overall = overallGradeFromRow(metricRow);
+  if (!overall || !Number.isFinite(overall.score)) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return overall.score;
+}
+
+function weakestMetricRow(rows, viewMode = 'Overall') {
+  const availableRows = (rows || []).filter(Boolean);
+  if (!availableRows.length) {
+    return null;
+  }
+  return availableRows.reduce((weakest, row) => {
+    const rowScore = metricStrengthScore(row, viewMode);
+    const weakestScore = metricStrengthScore(weakest, viewMode);
+    if (rowScore < weakestScore) {
+      return row;
+    }
+    return weakest;
+  }, availableRows[0]);
 }
 
 function weightedMean(values, weights) {
@@ -521,6 +595,26 @@ function validateModelMetricsTable(payload, path) {
   return payload;
 }
 
+function validateMultimorbidityMetricsTable(payload, path) {
+  if (!payload || typeof payload !== 'object') {
+    throw new Error(`Invalid multimorbidity metrics payload: ${path}`);
+  }
+  if (payload.schema_version !== 1) {
+    throw new Error(`Unsupported multimorbidity metrics schema in ${path}. Expected schema_version 1.`);
+  }
+  if (!Array.isArray(payload.combo_definitions) || !Array.isArray(payload.combinations)) {
+    throw new Error(`Incomplete multimorbidity metrics payload: ${path}`);
+  }
+
+  const rowFormat = new Set(Array.isArray(payload.row_format) ? payload.row_format : []);
+  const missingFields = REQUIRED_METRIC_FIELDS.filter((field) => !rowFormat.has(field));
+  if (missingFields.length > 0) {
+    throw new Error(`Multimorbidity metrics payload ${path} is missing row fields: ${missingFields.join(', ')}`);
+  }
+
+  return payload;
+}
+
 function normalizeComboInput(comboInput, metricAxes, activeModelVersion) {
   const input = comboInput || {};
 
@@ -831,6 +925,11 @@ export function createEmptyDataset() {
       model_version: []
     },
     getMetricRow: () => null,
+    getCanonicalConditionId: () => null,
+    getMultimorbidityRow: () => null,
+    getMultimorbidityDisplayRow: () => null,
+    getMultimorbidityCandidateIds: () => [],
+    hasMultimorbidityData: false,
     metricsByKey: {},
     metrics: {}
   };
@@ -876,11 +975,34 @@ export async function loadModelMetricsTable(metricsPath, { signal } = {}) {
   return payload;
 }
 
+export async function loadMultimorbidityMetricsTable(metricsPath, { signal } = {}) {
+  if (!metricsPath || typeof metricsPath !== 'string') {
+    return null;
+  }
+
+  const resolvedMetricsPath = resolvePublicPath(metricsPath);
+  if (modelMetricsCache.has(resolvedMetricsPath)) {
+    const cached = modelMetricsCache.get(resolvedMetricsPath);
+    cacheModelMetrics(resolvedMetricsPath, cached);
+    return cached;
+  }
+
+  const payload = validateMultimorbidityMetricsTable(
+    await fetchJson(resolvedMetricsPath, { signal }),
+    resolvedMetricsPath
+  );
+  if (!signal?.aborted) {
+    cacheModelMetrics(resolvedMetricsPath, payload);
+  }
+  return payload;
+}
+
 export function buildTableDataset({
   baseData,
   prevalenceData,
   modelRegistry,
   modelMetricsData,
+  multimorbidityMetricsData = null,
   activeModelVersion,
   activeUseCase,
   activeModelEntry: activeModelEntryInput
@@ -1152,6 +1274,286 @@ export function buildTableDataset({
     return row;
   }
 
+  const multimorbidityComboDefinitions = Array.isArray(multimorbidityMetricsData?.combo_definitions)
+    ? multimorbidityMetricsData.combo_definitions.map((combo) => ({
+        ...combo,
+        task_mode: configuredUseCase || combo.task_mode || multimorbidityMetricsData.use_case || 'Unknown use case'
+      }))
+    : [];
+  const multimorbidityRowFormatIndex = new Map(
+    (Array.isArray(multimorbidityMetricsData?.row_format) ? multimorbidityMetricsData.row_format : []).map((entry, index) => [
+      String(entry || ''),
+      index
+    ])
+  );
+  const multimorbidityComboIndexByKey = new Map();
+  multimorbidityComboDefinitions.forEach((combo, index) => {
+    multimorbidityComboIndexByKey.set(makeComboKeyWithoutModel(combo), index);
+  });
+  const multimorbidityExpandedCombosByKey = new Map();
+  const multimorbidityCombinationByKey = new Map();
+  const multimorbidityCache = new Map();
+
+  function canonicalConditionIdsForMultimorbidity(conditionIds) {
+    return Array.from(new Set((conditionIds || [])
+      .map((conditionId) => {
+        const concept = conceptById.get(conditionId);
+        if (!concept || concept.level !== 2) {
+          return null;
+        }
+        return canonicalConditionId(concept, conceptById);
+      })
+      .filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b));
+  }
+
+  function averagePrevalenceForConditionIds(conditionIds) {
+    const values = (conditionIds || [])
+      .map((conditionId) => {
+        const concept = conceptById.get(conditionId);
+        return Number.isFinite(concept?.prevalence_score) ? concept.prevalence_score : null;
+      })
+      .filter(Number.isFinite);
+    return values.length ? weightedMean(values, values.map(() => 1)) : null;
+  }
+
+  function combinationLabel(conditionIds, explicitLabel) {
+    const label = String(explicitLabel || '').trim();
+    if (label) {
+      return label;
+    }
+    return (conditionIds || [])
+      .map((conditionId) => conceptById.get(conditionId)?.pt || conditionId)
+      .join(' + ');
+  }
+
+  if (multimorbidityMetricsData && Array.isArray(multimorbidityMetricsData.combinations)) {
+    multimorbidityMetricsData.combinations.forEach((combination) => {
+      const conditionIds = canonicalConditionIdsForMultimorbidity(combination?.condition_ids);
+      if (conditionIds.length < 2) {
+        return;
+      }
+      const key = canonicalConditionSetKey(conditionIds);
+      if (!key || multimorbidityCombinationByKey.has(key)) {
+        return;
+      }
+      multimorbidityCombinationByKey.set(key, {
+        key,
+        condition_ids: conditionIds,
+        label: combinationLabel(conditionIds, combination.label),
+        rows: Array.isArray(combination.rows) ? combination.rows : [],
+        prevalence_score: averagePrevalenceForConditionIds(conditionIds)
+      });
+    });
+  }
+
+  function expandedMultimorbidityCombosFor(combo) {
+    const key = makeComboKeyWithoutModel(combo);
+    if (multimorbidityExpandedCombosByKey.has(key)) {
+      return multimorbidityExpandedCombosByKey.get(key);
+    }
+    const expanded = expandComboOptions(combo, metricAxes)
+      .map((expandedCombo) => {
+        const comboIndex = multimorbidityComboIndexByKey.get(makeComboKeyWithoutModel(expandedCombo));
+        if (!Number.isInteger(comboIndex)) {
+          return null;
+        }
+        return {
+          combo: expandedCombo,
+          comboIndex
+        };
+      })
+      .filter(Boolean);
+    multimorbidityExpandedCombosByKey.set(key, expanded);
+    return expanded;
+  }
+
+  function attachMultimorbidityFields(row, combination) {
+    if (!row) {
+      return null;
+    }
+    return {
+      ...row,
+      concept_id: combination.key,
+      condition_ids: [...combination.condition_ids],
+      combination_label: combination.label,
+      is_multimorbidity: true,
+      warnings: Array.isArray(row.warnings) ? [...row.warnings] : []
+    };
+  }
+
+  function decodeMultimorbidityRowAtIndex(combination, combo, comboIndex) {
+    if (!Number.isInteger(comboIndex) || comboIndex < 0 || comboIndex >= combination.rows.length) {
+      return null;
+    }
+    const syntheticConcept = {
+      concept_id: combination.key,
+      level: 2,
+      depth_in_kind: 1,
+      pt: combination.label,
+      prevalence_score: combination.prevalence_score
+    };
+    return attachMultimorbidityFields(
+      decodeConditionTuple(combination.rows[comboIndex], syntheticConcept, combo, multimorbidityRowFormatIndex),
+      combination
+    );
+  }
+
+  function aggregateMultimorbidityRows(rows, combination, combo) {
+    if (rows.length === 0) {
+      return null;
+    }
+    const aggregateConcept = {
+      concept_id: combination.key,
+      level: 2,
+      depth_in_kind: 1,
+      pt: combination.label,
+      prevalence_score: combination.prevalence_score
+    };
+    return attachMultimorbidityFields(aggregateConditionRows(rows, aggregateConcept, combo), combination);
+  }
+
+  function getMultimorbidityRow(conditionIds, comboInput) {
+    const canonicalIds = canonicalConditionIdsForMultimorbidity(conditionIds);
+    if (canonicalIds.length < 2) {
+      return null;
+    }
+    const combinationKey = canonicalConditionSetKey(canonicalIds);
+    const combination = multimorbidityCombinationByKey.get(combinationKey);
+    if (!combination) {
+      return null;
+    }
+
+    const combo = normalizeComboInput(comboInput, metricAxes, modelVersion);
+    const cacheKey = `${combinationKey}|${makeMetricKey(combinationKey, combo)}`;
+    if (multimorbidityCache.has(cacheKey)) {
+      const cached = multimorbidityCache.get(cacheKey);
+      return cached === MISSING_METRIC ? null : cached;
+    }
+
+    const exactComboIndex = multimorbidityComboIndexByKey.get(makeComboKeyWithoutModel(combo));
+    if (Number.isInteger(exactComboIndex)) {
+      const row = decodeMultimorbidityRowAtIndex(combination, combo, exactComboIndex);
+      multimorbidityCache.set(cacheKey, row || MISSING_METRIC);
+      return row;
+    }
+
+    const expanded = expandedMultimorbidityCombosFor(combo);
+    if (expanded.length === 0) {
+      const allCombo = {
+        ...combo,
+        age_lens: AGE_ALL_VALUE,
+        sex_lens: SEX_ALL_VALUE,
+        ethnicity_lens: ETHNICITY_ALL_VALUE
+      };
+      const allComboIndex = multimorbidityComboIndexByKey.get(makeComboKeyWithoutModel(allCombo));
+      if (Number.isInteger(allComboIndex)) {
+        const row = decodeMultimorbidityRowAtIndex(combination, combo, allComboIndex);
+        multimorbidityCache.set(cacheKey, row || MISSING_METRIC);
+        return row;
+      }
+      multimorbidityCache.set(cacheKey, MISSING_METRIC);
+      return null;
+    }
+
+    const expandedRows = expanded
+      .map(({ combo: expandedCombo, comboIndex }) => decodeMultimorbidityRowAtIndex(combination, expandedCombo, comboIndex))
+      .filter(Boolean);
+    const row = aggregateMultimorbidityRows(expandedRows, combination, combo);
+    multimorbidityCache.set(cacheKey, row || MISSING_METRIC);
+    return row;
+  }
+
+  function getMultimorbidityCandidateIds(selectedConditionIds = []) {
+    const selectedIds = canonicalConditionIdsForMultimorbidity(selectedConditionIds);
+    const selectedSet = new Set(selectedIds);
+    const candidates = new Set();
+
+    multimorbidityCombinationByKey.forEach((combination) => {
+      if (selectedIds.length === 0) {
+        combination.condition_ids.forEach((conditionId) => candidates.add(conditionId));
+        return;
+      }
+      if (combination.condition_ids.length !== selectedIds.length + 1) {
+        return;
+      }
+      if (!conditionSetContainsAll(combination.condition_ids, selectedIds)) {
+        return;
+      }
+      combination.condition_ids.forEach((conditionId) => {
+        if (!selectedSet.has(conditionId)) {
+          candidates.add(conditionId);
+        }
+      });
+    });
+
+    return Array.from(candidates).sort((a, b) => {
+      const conceptA = conceptById.get(a);
+      const conceptB = conceptById.get(b);
+      return String(conceptA?.pt || a).localeCompare(String(conceptB?.pt || b));
+    });
+  }
+
+  function getMultimorbidityConditionDisplayRow(conditionId, selectedConditionIds, comboInput, viewMode = 'Overall') {
+    const canonicalIds = canonicalConditionIdsForMultimorbidity([conditionId]);
+    const candidateId = canonicalIds[0] || null;
+    if (!candidateId) {
+      return null;
+    }
+
+    const selectedIds = canonicalConditionIdsForMultimorbidity(selectedConditionIds);
+    if (selectedIds.includes(candidateId)) {
+      return selectedIds.length >= 2 ? getMultimorbidityRow(selectedIds, comboInput) : null;
+    }
+
+    if (selectedIds.length > 0) {
+      return getMultimorbidityRow([...selectedIds, candidateId], comboInput);
+    }
+
+    const rows = [];
+    multimorbidityCombinationByKey.forEach((combination) => {
+      if (!combination.condition_ids.includes(candidateId)) {
+        return;
+      }
+      const row = getMultimorbidityRow(combination.condition_ids, comboInput);
+      if (row) {
+        rows.push(row);
+      }
+    });
+    return weakestMetricRow(rows, viewMode);
+  }
+
+  function topLevelConditionIdsForConcept(concept) {
+    if (!concept) {
+      return [];
+    }
+    if (concept.level === 2) {
+      return canonicalConditionIdsForMultimorbidity([concept.concept_id]);
+    }
+    if (concept.level === 1) {
+      return conditionConceptIdsByBlockId.get(concept.concept_id) || [];
+    }
+    if (concept.level === 0) {
+      return conditionConceptIdsByChapterId.get(concept.concept_id) || [];
+    }
+    return [];
+  }
+
+  function getMultimorbidityDisplayRow(conceptId, selectedConditionIds, comboInput, viewMode = 'Overall') {
+    const concept = conceptById.get(conceptId);
+    if (!concept || multimorbidityCombinationByKey.size === 0) {
+      return null;
+    }
+    if (concept.level === 2) {
+      return getMultimorbidityConditionDisplayRow(concept.concept_id, selectedConditionIds, comboInput, viewMode);
+    }
+
+    const rows = topLevelConditionIdsForConcept(concept)
+      .map((conditionId) => getMultimorbidityConditionDisplayRow(conditionId, selectedConditionIds, comboInput, viewMode))
+      .filter(Boolean);
+    return weakestMetricRow(rows, viewMode);
+  }
+
   function materializeAllMetrics() {
     const rows = {};
     concepts.forEach((concept) => {
@@ -1223,6 +1625,14 @@ export function buildTableDataset({
     metricAxes,
     metricsByKey,
     getMetricRow,
+    getCanonicalConditionId: (conditionId) => {
+      const concept = conceptById.get(conditionId);
+      return concept && concept.level === 2 ? canonicalConditionId(concept, conceptById) : null;
+    },
+    getMultimorbidityRow,
+    getMultimorbidityDisplayRow,
+    getMultimorbidityCandidateIds,
+    hasMultimorbidityData: multimorbidityCombinationByKey.size > 0,
     metrics: summarizeDataset({
       topLevelConditions,
       getMetricRow,
@@ -1232,6 +1642,7 @@ export function buildTableDataset({
     __activeModelVersion: modelVersion,
     __materializeMetrics: materializeAllMetrics,
     __cacheSize: () => metricCache.size,
+    __multimorbidityCombinationCount: multimorbidityCombinationByKey.size,
     __mappings: {
       chapterConceptIds,
       blockConceptIdsByChapterId,

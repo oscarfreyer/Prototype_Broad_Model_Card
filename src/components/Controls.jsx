@@ -1,7 +1,21 @@
 import { memo } from 'react';
 
+function OptionList({ options }) {
+  return options.map((option) => (
+    <option key={option} value={option}>
+      {option}
+    </option>
+  ));
+}
+
+function displayUseCase(value) {
+  return String(value || '').replace('Clinician Facing', 'Clinician-Facing').trim();
+}
+
 function Controls({
   projectName,
+  uiMode,
+  onUiModeChange,
   taskMode,
   taskModeOptions,
   onTaskModeChange,
@@ -35,187 +49,226 @@ function Controls({
   onSearchSubmit,
   searchStatus,
   onBack,
-  canGoBack
+  canGoBack,
+  onResetMultimorbidity,
+  multimorbiditySelectionCount = 0,
+  multimorbidityCandidateCount = 0,
+  hasMultimorbidityData = false
 }) {
+  const isExpertMode = uiMode === 'expert';
+  const isMultimorbidityMode = uiMode === 'multimorbidity';
+  const isAdvancedMode = isExpertMode || isMultimorbidityMode;
+  const levelLabel = isMultimorbidityMode
+    ? 'Combination'
+    : currentLevel === 0
+      ? 'Atlas'
+      : 'Chapter';
+  const levelDetail = isMultimorbidityMode
+    ? `${multimorbiditySelectionCount} selected`
+    : `${visibleTileCount} bubbles`;
+  const activeCaption = [
+    modelVersion,
+    displayUseCase(taskMode),
+    isMultimorbidityMode ? 'Multimorbidity' : null,
+    viewMode
+  ].filter(Boolean).join(' · ');
+  const showBreadcrumb = isExpertMode;
+
   return (
-    <header className="top-controls">
-      <div className="controls-head">
+    <header className="top-controls" data-ui-mode={uiMode}>
+      <div className="controls-primary">
         <div className="title-block">
-          <div className="title-row">
-            <h1>{projectName}</h1>
-            <div className="title-help">
-              <button
-                type="button"
-                className="help-trigger"
-                aria-label="Project help"
-                aria-describedby="project-help-tooltip"
-              >
-                ?
-              </button>
-              <div className="help-popover" id="project-help-tooltip" role="tooltip">
-                <p>
-                  Spatial Modelcard is an interactive ICD-11 map for exploring AI model quality across conditions and
-                  demographic lenses.
-                </p>
-                <p>
-                  Main functions: switch use case/model filters, compare Overall/Performance/Evidence/Intended use
-                  metrics, and inspect detailed evidence for each concept.
-                </p>
-                <p>
-                  How to interact: hover or click tiles in the atlas, use Search to jump to a condition, and use
-                  breadcrumbs or Back to move between hierarchy levels.
-                </p>
-              </div>
-            </div>
-          </div>
-          <p>
-            {currentLevel === 0 ? 'Atlas view' : 'Chapter view'} | {visibleTileCount} bubbles
-          </p>
+          <h1>{projectName}</h1>
+          <p className="active-filter-caption">{activeCaption}</p>
         </div>
 
-        <div className="filter-row">
-          <label className="control-field">
-            Use case
-            <select value={taskMode} onChange={(event) => onTaskModeChange(event.target.value)}>
-              {taskModeOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="core-controls">
+          {isAdvancedMode ? (
+            <div className="current-level" aria-label={`Current level: ${levelLabel}`}>
+              <span>{isMultimorbidityMode ? 'Disease set' : 'Current level'}</span>
+              <strong>{levelLabel}</strong>
+              <small>{levelDetail}</small>
+            </div>
+          ) : null}
 
-          <label className="control-field">
-            Age
-            <select value={ageLens} onChange={(event) => onAgeLensChange(event.target.value)}>
-              {ageLensOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="control-field">
-            Sex
-            <select value={sexLens} onChange={(event) => onSexLensChange(event.target.value)}>
-              {sexLensOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="control-field">
-            Ethnicity
-            <select value={ethnicityLens} onChange={(event) => onEthnicityLensChange(event.target.value)}>
-              {ethnicityLensOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!isAdvancedMode && canGoBack ? (
+            <button type="button" className="control-btn tertiary simple-back-btn" onClick={onBack}>
+              Back
+            </button>
+          ) : null}
 
           <label className="control-field">
             Model
             <select value={modelVersion} onChange={(event) => onModelVersionChange(event.target.value)}>
-              {modelVersionOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
+              <OptionList options={modelVersionOptions} />
             </select>
           </label>
-        </div>
-      </div>
 
-      <div className="utility-row">
-        <div className="mode-controls">
+          <label className="control-field control-field-use-case">
+            Use case
+            <select value={taskMode} onChange={(event) => onTaskModeChange(event.target.value)}>
+              <OptionList options={taskModeOptions} />
+            </select>
+          </label>
+
           <label className="control-field">
             Metric
             <select value={viewMode} onChange={(event) => onViewModeChange(event.target.value)}>
-              {viewModes.map((mode) => (
-                <option key={mode} value={mode}>
-                  {mode}
-                </option>
-              ))}
+              <OptionList options={viewModes} />
             </select>
           </label>
 
-          <label className="control-field">
-            View mode
-            <select
-              value={layoutMode}
-              onChange={(event) => onLayoutModeChange(event.target.value)}
-              disabled={layoutModes.length === 1}
+          <div className="ui-mode-switch" role="group" aria-label="Interface mode">
+            <button
+              type="button"
+              className={uiMode === 'simple' ? 'active' : ''}
+              onClick={() => onUiModeChange('simple')}
+              aria-pressed={uiMode === 'simple'}
             >
-              {layoutModes.map((mode) => (
-                <option key={mode} value={mode}>
-                  {mode}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <button
-            type="button"
-            className={`toggle-btn compact${showGroupBorders ? ' active' : ''}`}
-            onClick={onToggleGroupBorders}
-            title="Toggle group borders and labels"
-          >
-            Labels {showGroupBorders ? 'On' : 'Off'}
-          </button>
-        </div>
-
-        <form
-          className="search-group"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onSearchSubmit();
-          }}
-        >
-          <label className="control-field">
-            Search
-            <input
-              type="search"
-              value={searchValue}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="ICD-11 code or partial name"
-            />
-          </label>
-          <button type="submit" className="control-btn secondary">
-            Go
-          </button>
-        </form>
-
-        <div className="action-group">
-          <button type="button" className="control-btn secondary" onClick={onExport}>
-            Export JSON
-          </button>
-          <button type="button" className="control-btn tertiary back-btn" onClick={onBack} disabled={!canGoBack}>
-            Back
-          </button>
+              Simple
+            </button>
+            <button
+              type="button"
+              className={isExpertMode ? 'active' : ''}
+              onClick={() => onUiModeChange('expert')}
+              aria-pressed={isExpertMode}
+            >
+              Expert
+            </button>
+            <button
+              type="button"
+              className={isMultimorbidityMode ? 'active' : ''}
+              onClick={() => onUiModeChange('multimorbidity')}
+              aria-pressed={isMultimorbidityMode}
+            >
+              Multimorbidity
+            </button>
+          </div>
         </div>
       </div>
 
-      {searchStatus ? <p className="search-status">{searchStatus}</p> : null}
-
-      <nav className="breadcrumb" aria-label="Current zoom path">
-        {breadcrumbItems.map((item, index) => (
-          <div className="crumb-wrap" key={`${item.label}-${item.depth}`}>
+      {isAdvancedMode ? (
+        <div className="expert-controls">
+          <div className="expert-filter-row">
+            <label className="control-field">
+              Age
+              <select value={ageLens} onChange={(event) => onAgeLensChange(event.target.value)}>
+                <OptionList options={ageLensOptions} />
+              </select>
+            </label>
+            <label className="control-field">
+              Sex
+              <select value={sexLens} onChange={(event) => onSexLensChange(event.target.value)}>
+                <OptionList options={sexLensOptions} />
+              </select>
+            </label>
+            <label className="control-field">
+              Ethnicity
+              <select value={ethnicityLens} onChange={(event) => onEthnicityLensChange(event.target.value)}>
+                <OptionList options={ethnicityLensOptions} />
+              </select>
+            </label>
+            {isExpertMode ? (
+              <label className="control-field">
+                View mode
+                <select
+                  value={layoutMode}
+                  onChange={(event) => onLayoutModeChange(event.target.value)}
+                  disabled={layoutModes.length === 1}
+                >
+                  <OptionList options={layoutModes} />
+                </select>
+              </label>
+            ) : null}
             <button
               type="button"
-              className={`crumb-btn${index === breadcrumbItems.length - 1 ? ' active' : ''}`}
-              onClick={() => onBreadcrumbSelect(item.depth)}
+              className={`toggle-btn compact${showGroupBorders ? ' active' : ''}`}
+              onClick={onToggleGroupBorders}
             >
-              {item.label}
+              Labels {showGroupBorders ? 'On' : 'Off'}
             </button>
-            {index < breadcrumbItems.length - 1 ? <span className="crumb-sep">/</span> : null}
+            {isMultimorbidityMode ? (
+              <>
+                <button
+                  type="button"
+                  className="control-btn tertiary"
+                  onClick={onBack}
+                  disabled={!canGoBack}
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  className="control-btn secondary"
+                  onClick={onResetMultimorbidity}
+                  disabled={!multimorbiditySelectionCount}
+                >
+                  Reset
+                </button>
+              </>
+            ) : null}
           </div>
-        ))}
-      </nav>
+
+          <form
+            className="search-group"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onSearchSubmit();
+            }}
+          >
+            <label className="control-field">
+              ICD-11 search
+              <input
+                type="search"
+                value={searchValue}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="Code or condition"
+              />
+            </label>
+            <button type="submit" className="control-btn secondary">Go</button>
+          </form>
+
+          {isExpertMode ? (
+            <button type="button" className="control-btn secondary" onClick={onExport}>Export JSON</button>
+          ) : (
+            <div className={`multimorbidity-status-pill${hasMultimorbidityData ? '' : ' muted'}`}>
+              {hasMultimorbidityData
+                ? `${multimorbidityCandidateCount} candidates`
+                : 'No combination data'}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {isAdvancedMode ? (
+        <p className="search-status" aria-hidden={!searchStatus}>
+          {searchStatus || '\u00a0'}
+        </p>
+      ) : null}
+
+      {isExpertMode && (showBreadcrumb || canGoBack) ? (
+        <div className="navigation-row">
+          {showBreadcrumb ? (
+            <nav className="breadcrumb" aria-label="Current zoom path">
+              {breadcrumbItems.map((item, index) => (
+                <div className="crumb-wrap" key={`${item.label}-${item.depth}`}>
+                  <button
+                    type="button"
+                    className={`crumb-btn${index === breadcrumbItems.length - 1 ? ' active' : ''}`}
+                    onClick={() => onBreadcrumbSelect(item.depth)}
+                  >
+                    {item.label}
+                  </button>
+                  {index < breadcrumbItems.length - 1 ? <span className="crumb-sep">/</span> : null}
+                </div>
+              ))}
+            </nav>
+          ) : <div className="breadcrumb breadcrumb-placeholder" aria-hidden="true" />}
+          {canGoBack ? (
+            <button type="button" className="control-btn tertiary back-btn" onClick={onBack}>Back</button>
+          ) : null}
+        </div>
+      ) : null}
     </header>
   );
 }
