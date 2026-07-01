@@ -1,0 +1,133 @@
+{
+  "generatedAt": "2026-07-01T17:34:11.273Z",
+  "viewport": {
+    "width": 2200,
+    "height": 1400
+  },
+  "appUrl": "http://localhost:5174/",
+  "note": "Synthetic demonstration data only. Screenshots captured from the local Broad Modelcard prototype.",
+  "outputDir": "/Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard/paper-figures/2026-07-01-broad-modelcard",
+  "captures": [
+    {
+      "filename": "figure-a-metric-overall.jpg",
+      "label": "Figure A - Overall",
+      "description": "Metric decomposition with selected Type 2 diabetes mellitus condition card",
+      "file": "/Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard/paper-figures/2026-07-01-broad-modelcard/figure-a-metric-overall.jpg",
+      "image": {
+        "width": 2200,
+        "height": 1400,
+        "format": "JPEG"
+      },
+      "bytes": 184886
+    },
+    {
+      "filename": "figure-a-metric-performance.jpg",
+      "label": "Figure A - Performance",
+      "description": "Metric decomposition with selected Type 2 diabetes mellitus condition card",
+      "file": "/Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard/paper-figures/2026-07-01-broad-modelcard/figure-a-metric-performance.jpg",
+      "image": {
+        "width": 2200,
+        "height": 1400,
+        "format": "JPEG"
+      },
+      "bytes": 194658
+    },
+    {
+      "filename": "figure-a-metric-evidence.jpg",
+      "label": "Figure A - Evidence",
+      "description": "Metric decomposition with selected Type 2 diabetes mellitus condition card",
+      "file": "/Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard/paper-figures/2026-07-01-broad-modelcard/figure-a-metric-evidence.jpg",
+      "image": {
+        "width": 2200,
+        "height": 1400,
+        "format": "JPEG"
+      },
+      "bytes": 186859
+    },
+    {
+      "filename": "figure-a-metric-intended-use.jpg",
+      "label": "Figure A - Intended use",
+      "description": "Metric decomposition with selected Type 2 diabetes mellitus condition card",
+      "file": "/Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard/paper-figures/2026-07-01-broad-modelcard/figure-a-metric-intended-use.jpg",
+      "image": {
+        "width": 2200,
+        "height": 1400,
+        "format": "JPEG"
+      },
+      "bytes": 197366
+    },
+    {
+      "filename": "figure-b-syngpt-cdss.jpg",
+      "label": "Figure B - SynGPT-2.0 / CDSS",
+      "description": "Model and intended-use comparison, Overall metric",
+      "file": "/Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard/paper-figures/2026-07-01-broad-modelcard/figure-b-syngpt-cdss.jpg",
+      "image": {
+        "width": 2200,
+        "height": 1400,
+        "format": "JPEG"
+      },
+      "bytes": 117825
+    },
+    {
+      "filename": "figure-b-syngpt-discharge.jpg",
+      "label": "Figure B - SynGPT-2.0 / Discharge",
+      "description": "Model and intended-use comparison, Overall metric",
+      "file": "/Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard/paper-figures/2026-07-01-broad-modelcard/figure-b-syngpt-discharge.jpg",
+      "image": {
+        "width": 2200,
+        "height": 1400,
+        "format": "JPEG"
+      },
+      "bytes": 117926
+    },
+    {
+      "filename": "figure-b-medicore-cdss.jpg",
+      "label": "Figure B - MediCore-2.5 / CDSS",
+      "description": "Model and intended-use comparison, Overall metric",
+      "file": "/Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard/paper-figures/2026-07-01-broad-modelcard/figure-b-medicore-cdss.jpg",
+      "image": {
+        "width": 2200,
+        "height": 1400,
+        "format": "JPEG"
+      },
+      "bytes": 118095
+    },
+    {
+      "filename": "figure-b-medicore-discharge.jpg",
+      "label": "Figure B - MediCore-2.5 / Discharge",
+      "description": "Model and intended-use comparison, Overall metric",
+      "file": "/Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard/paper-figures/2026-07-01-broad-modelcard/figure-b-medicore-discharge.jpg",
+      "image": {
+        "width": 2200,
+        "height": 1400,
+        "format": "JPEG"
+      },
+      "bytes": 119160
+    },
+    {
+      "filename": "figure-c-chapter-condition-detail.jpg",
+      "label": "Figure C - Chapter drill-down",
+      "description": "Detailed condition modelcard for Type 2 diabetes mellitus",
+      "file": "/Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard/paper-figures/2026-07-01-broad-modelcard/figure-c-chapter-condition-detail.jpg",
+      "image": {
+        "width": 2200,
+        "height": 1400,
+        "format": "JPEG"
+      },
+      "bytes": 194957
+    },
+    {
+      "filename": "figure-d-multimorbidity-diabetes-hypertension-ckd.jpg",
+      "label": "Figure D - Multimorbidity",
+      "description": "Type 2 diabetes mellitus + Essential hypertension + Chronic kidney disease",
+      "file": "/Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard/paper-figures/2026-07-01-broad-modelcard/figure-d-multimorbidity-diabetes-hypertension-ckd.jpg",
+      "image": {
+        "width": 2200,
+        "height": 1400,
+        "format": "JPEG"
+      },
+      "bytes": 153965
+    }
+  ],
+  "reviewSheet": "index.html"
+}

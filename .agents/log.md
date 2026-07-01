@@ -2,6 +2,38 @@
 
 Append completed work below using the format documented in `readme.md`. Newest entries go at the top, below this introduction.
 
+## 2026-07-01 - Export paper screenshot bundle
+
+- Scope: Captured a paper-oriented screenshot bundle covering metric decomposition, model/use-case comparison, condition drill-down, and multimorbidity views.
+- Files: `paper-figures/2026-07-01-broad-modelcard/*` and `.agents/log.md`.
+- Decisions: Used 2200x1400 browser captures from the local prototype and exported JPEG files because the in-app browser screenshot API returned JPEG bytes; kept `index.html` and `manifest.json` as the review and provenance layer.
+- Verification: Validated 10 exported figure screenshots with `file`, visually inspected representative metric and multimorbidity screenshots, and confirmed the multimorbidity export contains Type 2 diabetes mellitus + Essential hypertension + Chronic kidney disease.
+- Follow-up: For camera-ready publication output, add a dedicated PNG/PDF/SVG export route rather than relying on the in-app browser screenshot API.
+
+## 2026-07-01 - Move atlas icons farther outward
+
+- Scope: Nudged the atlas chapter icon band and curved chapter labels farther outward to improve separation from disease bubbles for paper screenshots.
+- Files: `src/components/AtlasRadial.jsx` and `.agents/log.md`.
+- Decisions: Kept the existing icon size and atlas structure; adjusted only the radial placement constants.
+- Verification: `npm test` passed with 16 tests, `npm run build` passed, `git diff --check` passed, and local browser verification in Multimorbidity mode confirmed zero icon/node overlaps, a 7.07px closest gap, no horizontal overflow, and no console errors.
+- Follow-up: Build a reproducible high-resolution screenshot/export workflow before generating final paper figures.
+
+## 2026-07-01 - Tighten autonomous approval boundary
+
+- Scope: Updated the project-local Codex approval policy and workflow wording so routine workspace-local work runs autonomously while approval is reserved for potentially critical changes.
+- Files: `.codex/config.toml`, `AGENTS.md`, `.agents/readme.md`, and `.agents/log.md`.
+- Decisions: Switched from deprecated `on-failure` to `on-request` so the agent can ask only at the documented critical boundary; kept the workspace-autonomous permission profile.
+- Verification: `codex -C /Users/oscarfreyer/Projects/Codex/Project_Spatial_Modelcard --strict-config --version` passed and `git diff --check` passed.
+- Follow-up: New Codex threads may need to reload the project config before the updated approval policy is active.
+
+## 2026-07-01 - Polish paper-facing view labels and atlas spacing
+
+- Scope: Renamed the visible single-disease mode labels from `Simple`/`Expert` to `Focused`/`Detailed`, added the active metric name to the atlas legend heading, and moved atlas chapter icons into a separate outer band so Multimorbidity bubbles no longer overlap them.
+- Files: `src/components/Controls.jsx`, `src/components/AtlasRadial.jsx`, `src/styles.css`, `.agents/summary.md`, and `.agents/log.md`.
+- Decisions: Kept internal mode identifiers unchanged to avoid unnecessary state and CSS churn; treated the naming change as user-facing UI copy only.
+- Verification: `npm test` passed with 16 tests, `npm run build` passed, `git diff --check` passed, and local browser verification confirmed `Focused`/`Detailed` labels, `Overall legend`, zero icon/node overlaps in Multimorbidity mode, no horizontal overflow, and no console errors.
+- Follow-up: Reproducible multi-panel paper figure export remains a separate task if needed.
+
 ## 2026-06-14 - Implement multimorbidity mode
 
 - Scope: Added the approved third `Multimorbidity` mode with arbitrary-depth disease-set selection, deselect-by-click behavior, Back/Reset controls, candidate-only atlas coloring, stored combination details, optional runtime multimorbidity metrics loading, validation, tests, and generated seed data for `SynGPT-2.0` and `MediCore-2.5`.

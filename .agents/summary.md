@@ -25,7 +25,7 @@ The implementation currently provides:
 - Warning catalog and recommended safeguards derived from the selected metric row.
 - Per-condition export as JSON and PDF.
 - Full assembled dataset export as JSON.
-- Simple and Expert UI modes, with Simple focused on the core atlas, metric, current level, model/use-case, legend, and detail card, and Expert exposing view mode, labels, demographics, search, export, and icon/number switching.
+- Focused and Detailed UI modes, with Focused centered on the core atlas, metric, current level, model/use-case, legend, and detail card, and Detailed exposing view mode, labels, demographics, search, export, and icon/number switching.
 - A third Multimorbidity UI mode for exploring stored disease-combination performance across the disease atlas, with arbitrary-depth disease-set selection, deselect-by-click, Back/Reset controls, and candidate-only atlas coloring.
 - Admin page for generating and downloading model registry and metrics JSON.
 - Build and maintenance scripts for runtime data tables, prevalence data, validation, and layout tuning.
@@ -227,7 +227,7 @@ Each use-case variant can optionally declare:
 
 - `multimorbidity_metrics_file`
 
-Variants without a multimorbidity metrics file continue to work in Simple and Expert single-disease modes and show no available multimorbidity data in Multimorbidity mode.
+Variants without a multimorbidity metrics file continue to work in Focused and Detailed single-disease modes and show no available multimorbidity data in Multimorbidity mode.
 
 ### Multimorbidity Metrics
 

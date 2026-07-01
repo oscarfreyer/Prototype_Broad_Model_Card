@@ -1,5 +1,7 @@
 # Project-specific sandbox permissions.
-approval_policy = "on-failure"
+# Ask only when the agent decides a potentially critical action needs approval.
+# Routine workspace-local work should run autonomously under the profile below.
+approval_policy = "on-request"
 default_permissions = "spatial-modelcard-autonomous"
 
 [permissions.spatial-modelcard-autonomous]

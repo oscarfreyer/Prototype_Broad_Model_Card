@@ -919,8 +919,8 @@ button {
 }
 
 .atlas-radial-node-halo.selected {
-  opacity: 0.48;
-  stroke-width: 3;
+  opacity: 0.58;
+  stroke-width: 2.4;
 }
 
 .atlas-radial-node-halo.flash {

@@ -340,7 +340,7 @@ function labelArcPath(region, width, height) {
 function atlasLabelRegion(region) {
   return {
     ...region,
-    textRadius: region.outerRadius + 28
+    textRadius: region.outerRadius + 54
   };
 }
 
@@ -348,7 +348,7 @@ function atlasIconPoint(region, width, height) {
   const centerX = width / 2;
   const centerY = height / 2;
   const angle = region.startAngle + (region.endAngle - region.startAngle) / 2;
-  return polarPoint(region.outerRadius - 30, angle, centerX, centerY);
+  return polarPoint(region.outerRadius + 22, angle, centerX, centerY);
 }
 
 function circleBandPath(region) {
@@ -624,7 +624,7 @@ function AtlasRadial({
       >
         <div className="atlas-color-guide-header">
           <div className="atlas-color-guide-title-wrap">
-            <h2 className="atlas-color-guide-title">Legend</h2>
+            <h2 className="atlas-color-guide-title">{viewMode} legend</h2>
             {isExpertMode ? <p className="atlas-color-guide-description">{colorGuideText(viewMode)}</p> : null}
           </div>
           <div className="atlas-radial-guide-actions">
@@ -752,10 +752,10 @@ function AtlasRadial({
                     </text>
                     {effectiveChapterMarkerMode === 'icons' ? (
                       <svg
-                        x={iconPoint.x - 20}
-                        y={iconPoint.y - 20}
-                        width="40"
-                        height="40"
+                        x={iconPoint.x - 16}
+                        y={iconPoint.y - 16}
+                        width="32"
+                        height="32"
                         viewBox="0 0 24 24"
                         className="atlas-radial-region-icon"
                         aria-hidden="true"
@@ -814,7 +814,7 @@ function AtlasRadial({
                       className={`atlas-radial-node-halo${isSelected ? ' selected' : ''}${isFlashing ? ' flash' : ''}`}
                       cx={tile.x}
                       cy={tile.y}
-                      r={radius + 6}
+                      r={radius + 4}
                       aria-hidden="true"
                     />
                   ) : null}

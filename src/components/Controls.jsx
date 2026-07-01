@@ -125,7 +125,7 @@ function Controls({
               onClick={() => onUiModeChange('simple')}
               aria-pressed={uiMode === 'simple'}
             >
-              Simple
+              Focused
             </button>
             <button
               type="button"
@@ -133,7 +133,7 @@ function Controls({
               onClick={() => onUiModeChange('expert')}
               aria-pressed={isExpertMode}
             >
-              Expert
+              Detailed
             </button>
             <button
               type="button"

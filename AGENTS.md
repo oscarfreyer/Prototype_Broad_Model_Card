@@ -53,11 +53,11 @@ Creating, updating, replacing, or removing `Spec.md` is routine task-specificati
 
 ## Approval Boundary
 
-Ask the user before making a substantial change. State the intended scope, reason, affected areas, and main tradeoffs before proceeding.
+Ask the user only before making a potentially critical change. State the intended scope, reason, affected areas, and main tradeoffs before proceeding.
 
-For routine work inside this repository, act autonomously after the user gives the task. Routine work includes source edits, tests, builds, local dev servers, browser checks, documentation updates, and focused refactors that stay within the existing architecture and data contract.
+For routine or uncritical work inside this repository, act autonomously after the user gives the task. Uncritical work includes source edits, tests, builds, local dev servers, browser checks, documentation updates, and focused refactors that stay within the existing architecture and data contract.
 
-Substantial changes include:
+Potentially critical changes include:
 
 - architecture or source-of-truth changes;
 - new dependencies, frameworks, external services, or build tooling;
@@ -66,11 +66,11 @@ Substantial changes include:
 - major UX redesigns or changes to established product behavior;
 - security, privacy, deployment, or clinical-governance decisions.
 
-A user's explicit approval of the specific substantial change counts as approval; do not ask twice. Routine, narrowly scoped implementation work within an already approved task does not require another confirmation.
+A user's explicit approval of the specific potentially critical change counts as approval; do not ask twice. Routine, narrowly scoped implementation work within an already approved task does not require another confirmation.
 
-Edits to `Spec.md`, `.agents/*`, `AGENTS.md`, README files, source files, tests, generated build output, and local configuration under `.codex/` are routine workspace maintenance when they directly support the user's current request. Do not ask for approval merely to edit those files. This exception does not waive approval for any substantial underlying product, architecture, data, security, privacy, deployment, or governance change documented in them.
+Edits to `Spec.md`, `.agents/*`, `AGENTS.md`, README files, source files, tests, generated build output, and local configuration under `.codex/` are routine workspace maintenance when they directly support the user's current request. Do not ask for approval merely to edit those files. This exception does not waive approval for any potentially critical underlying product, architecture, data, security, privacy, deployment, or governance change documented in them.
 
-Still ask before destructive operations (`rm`, `git reset`, `git checkout --`, force pushes), dependency installation or upgrades, networked publishing/deployment, external transmission, sensitive data handling, changes outside the workspace, or substantial architecture/data/security/governance changes.
+Still ask before destructive operations (`rm`, `git reset`, `git checkout --`, force pushes), dependency installation or upgrades, networked publishing/deployment, external transmission, sensitive data handling, changes outside the workspace, or potentially critical architecture/data/security/governance changes.
 
 ## Change Workflow
 
